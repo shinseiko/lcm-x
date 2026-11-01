@@ -39,6 +39,7 @@ Working rules:
 - Do not treat open-cardinality results as complete without product-verifiable enumeration or coverage.
 - Use `lcm_compile_evidence` when a historical answer needs several named facets, exact operands, conflict handling, or latest-state selection; treat its semantic proposal as untrusted until the product returns validated evidence.
 - Keep default-off entity, assertion, query-view, adaptive-retrieval, and destructive operator paths default-off unless the user explicitly asks to enable them.
+- With `auxiliary.compression.provider: auto`, Hermes may resolve the compression model onto a **fallback-provider** model (e.g. the second entry of `fallback_providers`) instead of the main model. If that model returns its output as reasoning tokens rather than content, LCM gets empty output, every compaction rejects, and `survival_fit` silently amputates live context (`dropped_rows`, `projected=False`) with no summaries to replace it. Pin `auxiliary.compression.provider` and `auxiliary.compression.model` explicitly to a model verified to return content in non-streaming mode; never rely on `auto` for the compression slot.
 
 ## Checking whether a report or document is covered
 
