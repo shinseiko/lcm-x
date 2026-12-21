@@ -4,11 +4,16 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timezone
+import logging
 from pathlib import Path
 import sqlite3
 from typing import Any
 
 from .db_bootstrap import SQLITE_WAL_RESET_ACTION, sqlite_wal_reset_affected, sqlite_wal_reset_warning
+from .diagnostics import cover_note_opportunity, hidden_rows_left_observation
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -37,11 +42,28 @@ class StatusFacts:
     stem_index: str
     embedding_lines: tuple[str, ...]
     token_counter: dict[str, str]
+    stuck_window_lines: tuple[str, ...] = ()
+    cover_notes: str = ""
+    cover_note_opportunity: str = ""
+
+
+def cover_note_observation(engine: Any) -> str:
+    dag = getattr(engine, "_dag", None)
+    session_id = getattr(engine, "current_session_id", "")
+    if not session_id or getattr(dag, "connection", None) is None:
+        return ""
+    try:
+        stats = dag.cover_note_stats(session_id)
+    except sqlite3.Error:
+        return ""  # Leave database errors to the existing health probes.
+    nodes, messages = stats["nodes"], stats["messages"]
+    return f"cover_notes: {nodes} ({messages} messages stored without a summary)" if nodes else ""
 
 
 def collect_status(engine: Any) -> StatusFacts:
     """Read live facts through command's existing, patchable helper locations."""
     from . import command
+    from .stuck_window import status_lines
     from .tokens import token_counter_status
 
     status = engine.get_status()
@@ -63,7 +85,10 @@ def collect_status(engine: Any) -> StatusFacts:
         protection=protection, stem_index=stem_index,
         embedding_lines=tuple(command._embedding_maintenance_status_lines(engine))
         if bool(getattr(engine._config, "embeddings_enabled", False)) else (),
-        token_counter=token_counter_status(),
+        token_counter=token_counter_status(), stuck_window_lines=tuple(status_lines(engine)),
+        cover_notes=cover_note_observation(engine),
+        cover_note_opportunity=cover_note_opportunity(engine, status.get("hidden_only_last_pass") or {})
+        if status.get("hidden_only_streak", 0) >= 1 else "",
     )
 
 
@@ -72,6 +97,7 @@ def render_status(facts: StatusFacts) -> str:
     from .command import _fmt_bool, _fmt_size
 
     status = facts.status
+    hidden_streak = status.get("hidden_only_streak", 0)
     defer_ceiling = status.get("turn_start_defer_ceiling")
     db_path = facts.db_path
     db_exists = facts.db_exists
@@ -127,14 +153,19 @@ def render_status(facts: StatusFacts) -> str:
         f"compression_count: {facts.compression_count}",
         f"total_compactions: {status.get('total_compactions', 0)}",
         f"total_compactions_scope: {status.get('total_compactions_scope', 'current_conversation')}",
+        *facts.stuck_window_lines,
+        *([facts.cover_notes] if facts.cover_notes else []),
         f"last_compression_status: {status.get('last_compression_status', 'idle')}",
         f"last_compression_noop_reason: {status.get('last_compression_noop_reason', '') or '(none)'}",
+        *([
+            f"hidden_only_streak: {hidden_streak}",
+            hidden_rows_left_observation(status.get("hidden_only_last_pass") or {}),
+            *([facts.cover_note_opportunity] if facts.cover_note_opportunity else []),
+        ] if hidden_streak >= 1 else []),
         *([f"last_compression_failure_reason: {status['last_compression_failure_reason']}"]
           if status.get("last_compression_failure_reason") else []),
         f"context_length: {facts.context_length if session_bound else '(uninitialized)'}",
         f"raw_context_length: {status.get('raw_context_length', 0) if session_bound else '(uninitialized)'}",
-        f"effective_context_length_cap: {status.get('effective_context_length_cap') or '(none)'}",
-        f"effective_context_length_reason: {status.get('effective_context_length_reason') or '(none)'}",
         f"context_length_source: {context_length_source}",
         f"configured_context_threshold: {status.get('configured_context_threshold', facts.context_threshold)}",
         f"context_threshold: {status.get('context_threshold', facts.context_threshold)}",
@@ -235,22 +266,35 @@ def _status_text(engine: Any) -> str:
         f"\nembedding_prefix_{key}: {value}" for key, value in prefix.get("embedding_prefix", {}).items())
 
 
+def _embedding_backlog_label(
+    conn: sqlite3.Connection, identity: str, pending: int | str, *, strict: bool = False,
+) -> str:
+    from . import command
+
+    # In-flight rows are not pending; a provider failure after dispatch
+    # leaves them uncertain until an operator `--retry-uncertain` run.
+    if strict:
+        table_exists = conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='lcm_embedding_backfill_inflight'"
+        ).fetchone() is not None
+        rows = command._embedding_inflight_count_rows(conn, identity) if table_exists else ()
+        counts = command._embedding_inflight_counts(conn, identity, rows=rows)
+    else:
+        try:
+            counts = command._embedding_inflight_counts(conn, identity)
+        except sqlite3.OperationalError:
+            counts = (0, 0)
+    parts = [f"{label} {count}" for label, count in zip(("in flight", "uncertain"), counts) if count]
+    return f"{pending} ({', '.join(parts)})" if parts else str(pending)
+
+
 def _embedding_maintenance_status_lines(engine: Any) -> list[str]:
     """Unembedded backlog per corpus and the last incremental pass (#1014)."""
     from . import command
 
     db_path = engine._store.db_path
     backlog = {"summaries": "(no profile)", "chunks": "(no profile)"}
-
-    def _count(conn: sqlite3.Connection, identity: str, pending: int | str) -> str:
-        # In-flight rows are not pending; a provider failure after dispatch
-        # leaves them uncertain until an operator `--retry-uncertain` run.
-        try:
-            counts = command._embedding_inflight_counts(conn, identity)
-        except sqlite3.OperationalError:
-            counts = (0, 0)
-        parts = [f"{label} {count}" for label, count in zip(("in flight", "uncertain"), counts) if count]
-        return f"{pending} ({', '.join(parts)})" if parts else str(pending)
+    cloud_lines = []
 
     try:
         conn = command._embedding_read_connection(db_path)
@@ -258,7 +302,7 @@ def _embedding_maintenance_status_lines(engine: Any) -> list[str]:
             profile = command._embedding_current_profile(conn)
             if profile is not None:
                 identity = str(profile["identity_hash"])
-                backlog["summaries"] = _count(
+                backlog["summaries"] = _embedding_backlog_label(
                     conn, identity, command._embedding_pending_rows(conn, identity, 0)[0]
                 )
             chunk_profile = command._chunk_current_profile(conn)
@@ -267,7 +311,15 @@ def _embedding_maintenance_status_lines(engine: Any) -> list[str]:
                     engine._config, "embedding_content_policy", "conversational"
                 ))
                 identity = str(chunk_profile["identity_hash"])
-                backlog["chunks"] = _count(conn, identity, command._chunk_backlog_estimate(conn, identity, policy))
+                backlog["chunks"] = _embedding_backlog_label(conn, identity, command._chunk_backlog_estimate(conn, identity, policy))
+            try:
+                from .embedding_maintenance import cloud_embedding_status
+
+                cloud_status = cloud_embedding_status(engine._config, db_path, conn, (profile, chunk_profile))
+                if cloud_status:
+                    cloud_lines.append(f"embedding_cloud_setup: {cloud_status}")
+            except Exception:
+                logger.debug("Cloud embedding status check failed", exc_info=True)
         finally:
             conn.close()
     except sqlite3.Error as exc:
@@ -282,4 +334,5 @@ def _embedding_maintenance_status_lines(engine: Any) -> list[str]:
         f"embedding_backlog_chunks: {backlog['chunks']}",
         f"embedding_incremental_last_pass: {last_text}",
         f"embedding_incremental_failures: {failures}",
+        *cloud_lines,
     ]

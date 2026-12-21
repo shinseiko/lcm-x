@@ -110,7 +110,9 @@ def test_quiesce_stops_between_provider_batches_and_resumes(tmp_path, scheduler,
         assert len(stopped) == 1
         assert f"database={config.database_path}" in stopped[0].getMessage()
         assert "scope=embeddings" in stopped[0].getMessage()
-        assert not any(r.levelno >= logging.WARNING for r in caplog.records)
+        warnings = [record for record in caplog.records if record.levelno >= logging.WARNING]
+        assert all(record.name == "hermes_lcm.store_owner" and "will not claim it" in record.message
+                   for record in warnings)
         table = "lcm_embedding_meta" if corpus == "summaries" else "lcm_chunk_meta"
         with sqlite3.connect(config.database_path) as conn:
             assert conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0] == 2
@@ -261,10 +263,17 @@ def test_session_end_does_not_wait_and_cancels_follow_up(make_engine, scheduler,
         _publish_leaf(engine)
         assert started.wait(5)
         _publish_leaf(engine)  # Request the active key's single follow-up.
-        before = time.monotonic()
-        engine.on_session_end("session", [])
-        assert time.monotonic() - before < 0.5
-        assert active.is_set()  # Session rotation must not wait for this pass.
+        waits, caller, wait = [], threading.current_thread(), scheduler._condition.wait
+
+        def record_wait(timeout=None):
+            if threading.current_thread() is caller:
+                waits.append(timeout)
+            return wait(timeout)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(scheduler._condition, "wait", record_wait)
+            engine.on_session_end("session", [])
+        assert waits == [] and active.is_set()  # Session rotation must not wait for this pass.
         assert not any("timeout" in record.getMessage().lower() for record in caplog.records)
         _publish_leaf(engine)  # Retirement also suppresses new scheduling.
         assert engine.drain_embedding_maintenance(timeout=0)
@@ -398,21 +407,32 @@ def test_quiesce_bounds_wait_drops_pending_and_closes(scheduler, caplog, short_p
     assert not pending_ran.is_set()
 
 
-def test_shutdown_retires_before_closing_stores(make_engine, monkeypatch):
+def test_shutdown_retires_before_closing_stores(make_engine, scheduler, monkeypatch):
     active, started, release = threading.Event(), threading.Event(), threading.Event()
 
     def run(*_args, **_kwargs):
         active.set()
         started.set()
         try:
-            release.wait(0.3)
+            release.wait(60)
         finally:
             active.clear()
 
     monkeypatch.setattr(engine_mod, "run_incremental_embedding_pass", run)
+    monkeypatch.setattr(engine_mod, "_EMBEDDING_RETIRE_TIMEOUT_S", 30.0)
     engine = make_engine()
     active_at_close = []
     close = engine._store.close
+    wait = scheduler._condition.wait
+    shutdown_thread = threading.current_thread()
+    waited = threading.Event()
+
+    def release_on_retire_wait(timeout=None):
+        if threading.current_thread() is shutdown_thread:
+            assert active.is_set()
+            waited.set()
+            release.set()
+        return wait(timeout)
 
     def close_store():
         active_at_close.append(active.is_set())
@@ -421,11 +441,13 @@ def test_shutdown_retires_before_closing_stores(make_engine, monkeypatch):
     monkeypatch.setattr(engine._store, "close", close_store)
     try:
         _bind(engine)
-        assert started.wait(5)
+        assert started.wait(30)
+        monkeypatch.setattr(scheduler._condition, "wait", release_on_retire_wait)
         before = time.monotonic()
         engine.shutdown()
-        assert 0.2 <= time.monotonic() - before < 2.5
         assert active_at_close == [False]
+        assert waited.is_set(), "shutdown did not wait for the active embedding pass"
+        assert time.monotonic() - before < 15  # half the retire timeout: the wait ended because the pass ended
         assert not active.is_set()
         assert engine.drain_embedding_maintenance(timeout=0)
     finally:
@@ -594,35 +616,89 @@ def test_session_end_then_shutdown_waits_before_closing_stores(make_engine, sche
         active.set()
         started.set()
         try:
-            release.wait(0.4)
+            release.wait(60)  # held until shutdown's retire step releases it; 60 s only bounds a lost release
         finally:
             active.clear()
 
     monkeypatch.setattr(engine_mod, "run_incremental_embedding_pass", run)
+    # The test releases the pass; a loaded runner must not expire the retire wait first.
+    monkeypatch.setattr(engine_mod, "_EMBEDDING_RETIRE_TIMEOUT_S", 30.0)
     engine = make_engine()
-    active_at_close = []
+    active_at_retire, active_at_close, errors = [], [], []
+    retiring, waited = threading.Event(), threading.Event()
     close = engine._store.close
+    retire = engine._retire_embedding_maintenance
 
     def close_store():
         active_at_close.append(active.is_set())
         close()
 
+    def retire_and_record(wait):
+        if wait:  # shutdown's retire step; session end's does not wait
+            active_at_retire.append(active.is_set())
+            retiring.set()
+        retire(wait=wait)
+
+    def shut_down():
+        try:
+            engine.shutdown()
+        except BaseException as exc:
+            errors.append(exc)
+
+    shutdown = threading.Thread(target=shut_down, daemon=True)
+
+    class ReleaseOnRetireWait:
+        """The scheduler's condition, which releases the pass once shutdown's retire step waits on it.
+
+        `wait()` frees the condition's lock, which the pass's worker needs to report the pass done,
+        so the pass cannot be seen to end before the retire wait has begun.
+        """
+
+        def __init__(self, condition):
+            self._condition = condition
+
+        def __enter__(self):
+            return self._condition.__enter__()
+
+        def __exit__(self, *exc):
+            return self._condition.__exit__(*exc)
+
+        def __getattr__(self, name):
+            return getattr(self._condition, name)
+
+        def wait(self, timeout=None):
+            if retiring.is_set() and threading.current_thread() is shutdown:
+                waited.set()
+                release.set()
+            return self._condition.wait(timeout)
+
     monkeypatch.setattr(engine._store, "close", close_store)
+    monkeypatch.setattr(engine, "_retire_embedding_maintenance", retire_and_record)
+    monkeypatch.setattr(scheduler, "_condition", ReleaseOnRetireWait(scheduler._condition))
     try:
         _bind(engine)
         assert started.wait(5)
         before = time.monotonic()
         engine.on_session_end("session", [])
-        assert time.monotonic() - before < 0.5
+        # The pass is held, so session end returned without waiting for it (a wait would last 30 s).
+        assert time.monotonic() - before < 1.5
         assert active.is_set()
-        before = time.monotonic()
-        engine.shutdown()
-        assert 0.2 <= time.monotonic() - before < 2.5
+        shutdown.start()
+        # On a thread, so a hang fails here. 10 s also fails a shutdown that waited out the 30 s retire timeout.
+        shutdown.join(10)
+        assert not shutdown.is_alive(), "shutdown did not return within 10 s"
+        assert not errors
+        # Shutdown reached its retire step while the pass ran, waited there, and closed the stores only after the
+        # pass ended.
+        assert active_at_retire == [True]
+        assert waited.is_set()
         assert active_at_close == [False]
         assert not active.is_set()
         assert not scheduler._retired_active_keys
     finally:
         release.set()
+        if shutdown.ident is not None:
+            shutdown.join(30)
 
 
 

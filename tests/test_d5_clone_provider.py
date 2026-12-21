@@ -15,7 +15,8 @@ def request(provider, path, data=None, raw=False, method=None):
     url = provider.url.removesuffix("/v1") + path
     body = json.dumps(data).encode() if data is not None else None
     req = Request(url, data=body, headers={"Content-Type": "application/json"}, method=method)
-    with build_opener(ProxyHandler({})).open(req, timeout=3) as response:
+    # Socket timeout is a dead-server backstop, not a reply latency budget on shared runners.
+    with build_opener(ProxyHandler({})).open(req, timeout=30) as response:
         content = response.read()
     return content if raw else json.loads(content)
 
@@ -133,8 +134,8 @@ def test_cron_is_independent(provider):
 
 
 def test_models_and_embeddings(provider):
-    assert {m["id"] for m in request(provider, "/v1/models")["data"]} == {
-        "d5-agent", "d5-cron", "d5-summary"}
+    assert {m["id"] for m in request(provider, "/v1/models")["data"]} == {  # d5-aux: the arm's auxiliary tasks.
+        "d5-agent", "d5-aux", "d5-cron", "d5-summary"}
     with pytest.raises(HTTPError) as exc:
         request(provider, "/v1/embeddings", {"input": "not served"})
     assert exc.value.code == 404
@@ -159,6 +160,7 @@ def test_configured_models_and_string_steps_only():
         request(instance, "/_d5/step", {"step": "0"})
         assert complete(instance, "agent")["choices"][0]["message"]["content"] == "zero"
         complete(instance, "digest")
+        complete(instance, "d5-aux")  # An auxiliary task (title, compression) is the arm's own model, never unknown.
         assert request(instance, "/_d5/stats")["unknown_models"] == {}
     finally:
         instance.stop()
@@ -393,8 +395,28 @@ def test_the_placeholder_size_pattern_is_bounded():
     import time
     from bench.instruments.d5_clone.provider import HIDDEN
 
-    start = time.perf_counter()
-    assert HIDDEN.findall("[Externalized " * 20_000) == []
-    assert time.perf_counter() - start < 1.0
+    from statistics import median
+
+    def scan_time(text):
+        start = time.thread_time()
+        assert HIDDEN.findall(text) == []
+        return time.thread_time() - start
+
+    # Thread CPU time excludes time spent descheduled on a busy runner. Pair
+    # samples to reduce sensitivity to core speed changes between measurements.
+    # The original scale: 280,000 characters, then twice that.
+    small_text = "[Externalized " * 20_000
+    large_text = small_text * 2
+    ratios, smalls = [], []
+    for _ in range(11):
+        small = scan_time(small_text)
+        # Fail fast on a pathological pattern: a healthy scan takes about 0.1 s of CPU.
+        assert small < 5.0, f"one scan of 280,000 characters took {small:.1f} CPU seconds"
+        large = scan_time(large_text)
+        smalls.append(small)
+        ratios.append(large / max(small, 1e-9))
+    assert median(ratios) < 3, f"scan growth ratios: {ratios}"
+    # The original one-second bound, now in thread CPU time so that a loaded runner cannot trip it.
+    assert min(smalls) < 1.0, f"CPU seconds per scan of 280,000 characters: {smalls}"
     assert HIDDEN.findall("[Externalized tool output: tool=" + "t" * 64 + "; tool_call_id=c; chars=12; bytes=12]") == ["12"]
     assert HIDDEN.findall("[GC'd externalized tool output: tool_call_id=c; chars=7; ref=r]") == ["7"]

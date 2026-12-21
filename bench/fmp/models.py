@@ -1,7 +1,10 @@
 """Subscription-plan harness backends (codex exec, claude -p) and the opt-in OpenRouter path
 with its process-safe reservation/spend ledger."""
 import argparse
-import fcntl
+try:  # Windows: fcntl is POSIX-only; guarded so import succeeds there (#3178).
+    import fcntl
+except ModuleNotFoundError:
+    fcntl = None
 import json
 import math
 import os
@@ -222,13 +225,16 @@ def render(messages):
 
 
 class Quota:
-    """In-run brakes: Codex stops at a share of the weekly window; Claude stops on a usage-limit error."""
-    def __init__(self, path, codex_stop=95.0):
-        self.path, self.codex_stop, self.lock = Path(path), float(codex_stop), threading.Lock()
+    """Stop a backend only after its provider reports a usage limit. Weekly share is telemetry only."""
+    def __init__(self, path):
+        self.path, self.lock = Path(path), threading.Lock()
         self.state = json.loads(self.path.read_text()) if self.path.exists() else {
             "codex": {"weekly_used_percent_first": None, "weekly_used_percent_last": None, "stopped": False},
             "claude": {"usage_limit_errors": 0, "stopped": False}}
         self.state.setdefault("glm", {"usage_limit_errors": 0, "stopped": False})
+        # #3584: a Codex stop is learned from the provider. One saved by an older rule on the weekly share, or by a
+        # usage limit before a reset, does not carry into a new run; the next call that meets a limit latches it again.
+        self.state["codex"]["stopped"] = False
 
     def check(self, kind):
         with self.lock:
@@ -248,7 +254,6 @@ class Quota:
             state["weekly_used_percent_first"] = state["weekly_used_percent_first"] if \
                 state["weekly_used_percent_first"] is not None else used
             state["weekly_used_percent_last"] = used
-            state["stopped"] |= used >= self.codex_stop
             write_json(self.path, self.state)
         return used
 
@@ -294,6 +299,10 @@ def retry_call(call, records, receipt, retryable=None):
                 receipt["attempts"] = attempt
 
 
+# Set by the leased-run SIGTERM handler: no new model subprocess starts while the run drains.
+STOPPING = threading.Event()
+
+
 class Harness:
     def __init__(self, root, quota, runner=None, binary=None, timeout=(600, 1800)):
         self.root = Path(root) / "harness"
@@ -328,6 +337,8 @@ class Harness:
         return call / "cwd"
 
     def run(self, cmd, call, prompt, env, agentic=False):
+        if STOPPING.is_set():
+            raise RuntimeError("stopping")
         prompt_path = call / "prompt.txt"
         prompt_path.write_text(prompt)
         try:
@@ -403,6 +414,8 @@ class Codex(Harness):
                "-c", "web_search=disabled"]
         for feature in CODEX_DISABLED:
             cmd += ["--disable", feature]
+        # codex-cli 0.167 no longer enables code mode by default; without it MCP tools are deferred and unreachable.
+        cmd += ["--enable", "code_mode"]
         if mcp:
             prefix = f"mcp_servers.{SERVER}."
             cmd += ["-c", prefix + "command=" + json.dumps(mcp["command"]),

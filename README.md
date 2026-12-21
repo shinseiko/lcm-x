@@ -1,14 +1,68 @@
-<h1 align="center">LCM-X</h1>
-<p align="center"><strong>Lossless Context Memory eXtension</strong></p>
+![LCM-X](docs/media/banner.png)
+
+Lossless memory for Hermes Agent: every turn kept in a local store, not compacted away, and searchable by your agent.
+[Watch the demo](https://x.com/ElectricSheepIO/status/2119777119873925155)
+
+https://github.com/user-attachments/assets/c215bf7f-e8c8-428f-9510-ba1da3571f53
 
 [![CI](https://github.com/electricsheephq/lcm-x/actions/workflows/ci.yml/badge.svg)](https://github.com/electricsheephq/lcm-x/actions/workflows/ci.yml)
-[![Latest tag](https://img.shields.io/github/v/tag/electricsheephq/lcm-x?include_prereleases&sort=semver&label=tag)](https://github.com/electricsheephq/lcm-x/tags)
-[![Python 3.11-3.14](https://img.shields.io/badge/Python-3.11--3.14-3776AB?logo=python&logoColor=white)](https://github.com/electricsheephq/lcm-x/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/electricsheephq/lcm-x)](https://github.com/electricsheephq/lcm-x/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Hermes >= 1.0.3](https://img.shields.io/badge/Hermes-%3E%3D1.0.3-blue)](plugin.yaml)
 
-**Lossless context memory for [Hermes Agent](https://github.com/NousResearch/hermes-agent).**
+## Install
+
+```bash
+hermes plugins install hermes-lcm-x --enable
+hermes config set context.engine lcm-x
+```
+
+This installs the version the Hermes catalog currently pins, which can trail the [latest release](https://github.com/electricsheephq/lcm-x/releases/latest) by a few days (see [catalog payload](docs/operations/catalog-payload.md)).
+The default local setup needs no API key; optional cloud embeddings and Voyage reranking use configured provider keys (see [embeddings setup](docs/embeddings-setup.md)).
+The first line installs and enables the plugin; the second selects it as the context engine (both checked on a clean Hermes 0.23.0 home). Restart Hermes afterwards.
+
+### Activate it
+
+The plugin has two names:
+
+- plugin manifest name: `hermes-lcm-x`
+- runtime context engine name: `lcm-x`
+
+Both must be configured. The two commands above write this; you can also edit the config by hand:
+
+```yaml
+plugins:
+  enabled:
+    - hermes-lcm-x
+
+context:
+  engine: lcm-x
+```
+
+Restart Hermes after changing plugin or context-engine config.
+
+### Claude Code
+
+For Claude Code, use LCM-X for Claude Code, which we recommend for every Claude Code user on macOS
+and Linux. It captures your Claude Code sessions into their own local, lossless store and gives the
+agent the same five recall tools. Download the asset from the newest
+release titled
+[LCM-X for Claude Code](https://github.com/electricsheephq/lcm-x/releases?q=%22LCM-X+for+Claude+Code%22&expanded=true)
+(these releases are never marked Latest, which stays with the Hermes plugin), unpack it, and start Claude Code
+with `claude --plugin-dir <unpacked folder>`; the steps are in the release notes and in
+[its README](adapters/claude-code/README.md). The read-only server under
+[Use LCM-X memory from Claude Code](#use-lcm-x-memory-from-claude-code-read-only) is a different
+thing: it reads a Hermes profile's store from Claude Code.
+
+## Try it
+
+1. Run the two commands above and restart Hermes.
+2. Send a message, then ask your agent to call `lcm_status`.
+3. You will see runtime health, context pressure, configuration, and storage counts for the active session.
 
 > Bounded context, unbounded memory. Nothing is ever lost.
+
+Two opt-ins discard content by design: durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) and message ignore patterns (`LCM_IGNORE_MESSAGE_PATTERNS`); the operator's `/lcm doctor clean apply` deletes on purpose (off by default, takes a backup first). Sessions matched by `LCM_IGNORE_SESSION_PATTERNS` or `LCM_STATELESS_SESSION_PATTERNS` (both empty by default) are not stored at all.
 
 <!-- results-highlights:start -->
 <a id="benchmark-highlights"></a>
@@ -96,6 +150,7 @@ LCM-X instead:
 Nothing is lost in normal operation. Raw messages stay recoverable in bounded
 pages, summaries retain source lineage, and oversized externalized payloads keep
 stable refs for later expansion.
+Two opt-ins discard content by design: durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) and message ignore patterns (`LCM_IGNORE_MESSAGE_PATTERNS`); the operator's `/lcm doctor clean apply` deletes on purpose (off by default, takes a backup first). Sessions matched by `LCM_IGNORE_SESSION_PATTERNS` or `LCM_STATELESS_SESSION_PATTERNS` (both empty by default) are not stored at all.
 
 <p align="center">
   <img src="docs/standard_compression.png" alt="Standard compression" width="700">
@@ -104,6 +159,8 @@ stable refs for later expansion.
 <p align="center">
   <img src="docs/lcm_compression.png" alt="LCM compression" width="700">
 </p>
+
+<p align="center"><sub>Illustration. The protected fresh tail is configurable: by default it is the last 24 messages (<code>LCM_FRESH_TAIL_COUNT</code>) within a token cap (<code>LCM_FRESH_TAIL_MAX_TOKENS</code>). Under host-observed context pressure it yields once it alone has blocked compaction three times in a row (the default). See <a href="#common-settings">Common settings</a>.</sub></p>
 
 Core capabilities:
 
@@ -140,47 +197,47 @@ copy-paste setups per agent type. Externalization and temporal rollups are on by
 
 ## Project status
 
-This tree is
-[`v0.31.0`](https://github.com/electricsheephq/lcm-x/releases/tag/v0.31.0)
-(plugin `hermes-lcm-x`, engine `lcm-x`), a minor release on v0.30.4 that also carries the v0.30.5 compaction fixes,
-first tagged as the `v0.31.0-rc1` release candidate. The [releases page](https://github.com/electricsheephq/lcm-x/releases) marks the latest stable release.
-Compaction can now work down to a depth target instead of stopping just under its trigger, and background leaf
-preparation yields to turns and pauses on quota or billing refusals; both are off by default.
-See [project status](docs/project-status.md) for the release summary,
-the disclosed qualification decisions and current work.
-It requires Hermes 0.21.3 or newer (#1080). It carries
+The latest stable release is the one marked **Latest** on the
+[releases page](https://github.com/electricsheephq/lcm-x/releases/latest) (plugin
+`hermes-lcm-x`, engine `lcm-x`). Its notes say what changed, what is still open and how
+to go back. See [project status](docs/project-status.md) for how releases are made and qualified.
+From LCM-X v0.33.0, LCM-X requires Hermes 1.0.3 or newer (#3586); v0.32.x supports older Hermes, so on an older
+Hermes stay on LCM-X v0.32.x. The latest release carries
 the v0.23.2 lossless
 default (durable sensitive-pattern redaction is opt-in; cloud-embedding privacy
 is an independent flag that transforms only the provider-bound copy — see
 "Sensitive-pattern redaction" below), the PEM private-key redaction hardening,
 loud privacy-policy failures on the recall path, and the rc-first release
-gauntlet, while preserving the 15-tool surface, schema-5 core store, and
+gauntlet, while preserving schema-5 core storage and
 default-off experimental features.
 
 Stable release identity and the continuing `main` development line are
 separate proof planes; do not describe an arbitrary `main` checkout as the
 installed stable product.
 
-v0.30.0 was cut on the `release/v0.30.x` maintenance branch (its candidates from rc4 on),
-not from `main`; v0.30.x patch releases are cut from that line. Its first patch release, v0.30.1 (the first v0.30.x release train),
-carries `hermes-lcm-x v0.30.1`, which the `v0.30.1-rc1` tag carried first, on top of `v0.30.0`; the `v0.30.2` patch release carries `hermes-lcm-x v0.30.2`; the `v0.30.3` hotfix, cut from its own branch, carries `hermes-lcm-x v0.30.3`; the `v0.30.4` patch release carries `hermes-lcm-x v0.30.4`, which the `v0.30.4-rc1` tag carried first; and the `v0.31.0` minor release, cut from the `release/v0.31.0` branch, carries `hermes-lcm-x v0.31.0`, which the `v0.31.0-rc1` tag carried first. The `v0.30.0` tag carries
-`hermes-lcm-x v0.30.0`, and the `main` line keeps that identity in `plugin.yaml` until its
-own next release.
-An identity is never a restamp of any past commit's own recorded identity
-(#385 fixed the earlier drift).
-The manifest declares 16 tools; runtime discovery advertises 13 by default,
-or 16 with assertion, adaptive-retrieval and entity flags on.
+Releases are cut from a `release/*` branch, so the version a `main` checkout reports
+(`plugin.yaml`) can be older than the latest release. Verify a release by its tag and commit.
+The manifest declares 16 tools; runtime discovery advertises 13 by default.
+`LCM_ASSERTIONS_ENABLED` adds `lcm_query_state`, `LCM_ADAPTIVE_RETRIEVAL_ENABLED`
+adds `lcm_retrieve`, and `LCM_ENTITIES_ENABLED` adds `lcm_memory`: 16 with all three on,
+unless `LCM_DISABLED_TOOLS` hides tools.
 
 Every compaction LCM-X starts today runs on the turn thread, so the user waits
-for it. v0.25.0 makes a hidden backlog drain at turn pace (#597); v0.31.0
-removes the wait by preparing summaries in the background and publishing them
-at the threshold (#787). Recall is re-baselined on the shipped default
-configuration.
+for it. LCM-X can also prepare summaries in the background and publish them
+at the threshold (#787); this is off by default (`LCM_BACKGROUND_LEAF_PREP_ENABLED`).
 See [VISION.md](VISION.md), the [roadmap](ROADMAP.md), the tracker
 [#658](https://github.com/electricsheephq/lcm-x/issues/658),
 [Current project state](docs/project-status.md) and
 [Benchmark methodology](benchmarks/METHODOLOGY.md) for current identities,
 gaps, and proof boundaries.
+
+### AML Cycle 2
+
+Both entries ran the LCM-X v0.28.0 engine ([`v0.28.0`](https://github.com/electricsheephq/lcm-x/tree/v0.28.0), `709099b3`) behind our AML gateway, `bench/aml/aml_server.py`. They used the OmniMemEval client adapter in [our OmniMemEval fork](https://github.com/electricsheephq/OmniMemEval/tree/162640314863db64b5af62138b5b81776516d1ff) (`scripts/client_factory/lcmx_client.py`, commit `16264031`).
+- Coding: tag [`v0.28.0-coding-r3`](https://github.com/electricsheephq/lcm-x/tree/v0.28.0-coding-r3) at `9917c35b`. The gateway file is byte-identical to the one that ran.
+- Textual: tag [`v0.28.0-aml-textual`](https://github.com/electricsheephq/lcm-x/tree/v0.28.0-aml-textual) at `533c5956`. The gateway file is content-equivalent: the deployed copy differed only in how it found the OmniMemEval checkout.
+- Embedder: a local BAAI/bge-small-en-v1.5 through FastEmbed, with no generative LLM in the memory path. We disclosed this deviation to AML, which acknowledged it in writing on 6 November 2026.
+- Prior work: the [LCM paper](https://papers.voltropy.com/LCM) by Ehrlich & Blackman; [lossless-claw](https://github.com/martian-engineering/lossless-claw); and [stephenschoettler/hermes-lcm](https://github.com/stephenschoettler/hermes-lcm), the repository LCM-X continues (its root commit is `d6c32609`).
 
 ### Results
 
@@ -208,7 +265,8 @@ claim that Hermes core has no persisted record of pre-compression history.
 
 ### Prerequisites
 
-- Hermes Agent 0.21.3 or later (`requires_hermes` in `plugin.yaml`; LCM-X needs the plugin `register_hook` API)
+- Hermes Agent 1.0.3 or later (`requires_hermes` in `plugin.yaml`); on an older Hermes, stay on LCM-X v0.32.x
+- Not supported: Hermes' opt-in Codex app-server runtime (`model.openai_runtime: codex_app_server`, or `model.api_mode: codex_app_server`). Codex and GPT models work with LCM-X in Hermes' default runtime: unset `model.openai_runtime` or set it to `auto`, set `model.api_mode` to another mode or unset it, then start a new session ([#3653](https://github.com/electricsheephq/lcm-x/issues/3653))
 - Python 3.11+
 - No required third-party runtime dependencies
 
@@ -224,7 +282,9 @@ rather than running unbounded stdlib `re` matches.
 
 Catalog installs use the [generated runtime payload](docs/operations/catalog-payload.md) pinned to an immutable dist commit.
 
-Canonical install path: clone LCM-X as a general user plugin into
+#### Developers and profile installs
+
+Clone LCM-X as a general user plugin into
 `plugins/hermes-lcm-x`.
 
 ```bash
@@ -254,33 +314,7 @@ Use `HERMES_PROFILE=default ./scripts/install.sh` for `Default`, or
 `HERMES_PROFILE=work ./scripts/install.sh` for padded `Work`. Other spellings
 are refused before links or host calls; the native Hermes CLI still accepts its aliases.
 
-On Windows, use PowerShell 7.2 or newer (`pwsh`) and `scripts\install.ps1`. Hermes' home
-there is `%LOCALAPPDATA%\hermes` unless `HERMES_HOME` is set:
-
-```powershell
-git clone https://github.com/electricsheephq/lcm-x "$env:LOCALAPPDATA\hermes\plugins\hermes-lcm-x"
-
-# Or, from an existing checkout:
-.\scripts\install.ps1
-
-# Optional profile-aware install:
-.\scripts\install.ps1 -HermesProfile myprofile
-```
-
-`install.ps1` does what `install.sh` does: the same preflight, refusals, profile rules
-and migration output, and the same host step (with the Hermes CLI on PATH it enables
-the core and installs the pinned local-embeddings companion; it deletes nothing). The
-commands it prints for you to run use PowerShell syntax. It creates symbolic links, and
-falls back to directory junctions when symbolic links are not permitted (turn on Windows
-Developer Mode to allow them); Hermes follows both. It also accepts
-`-HermesHome <full path>`, `-LinkType Auto|SymbolicLink|Junction`, and `-WhatIf` to
-preview the install, host calls included, without changing anything (`Get-Help
-.\scripts\install.ps1 -Full` lists every option). `HERMES_HOME` may use `~`, `$VAR`,
-`${VAR}` or `%VAR%` as Hermes does, but a relative or half-expanded path is refused.
-The deliberate differences from `install.sh` are listed in the
-[operator guide](docs/operator-guide.md#windows-installer).
-
-Run `scripts/install.sh` (or `scripts\install.ps1`) even when the checkout already lives at the canonical
+Run `scripts/install.sh` even when the checkout already lives at the canonical
 plugin path. It leaves that checkout in place and exposes the bundled
 `hermes-lcm` skill in the matching global/profile `skills/` directory. The
 installer preflights both paths and refuses conflicts before creating links.
@@ -328,27 +362,10 @@ export VOYAGE_API_KEY=...
 export LCM_ENABLE_SLASH_COMMAND=1   # registers /lcm for the setup commands
 ```
 
-After setting these in Hermes' environment and restarting, run `/lcm embed warmup`, `/lcm embed backfill` (dry run), `/lcm embed backfill --apply`, then `/lcm status`. See [Voyage setup and key creation](docs/embeddings-setup.md#option-1--voyage-ai-free-tier) and [cloud privacy](#cloud-embedding-privacy).
-
-### Activate it
-
-The plugin has two names:
-
-- plugin manifest name: `hermes-lcm-x`
-- runtime context engine name: `lcm-x`
-
-Both must be configured:
-
-```yaml
-plugins:
-  enabled:
-    - hermes-lcm-x
-
-context:
-  engine: lcm-x
-```
-
-Restart Hermes after changing plugin or context-engine config.
+Set these in Hermes' environment and restart. On session bind the worker registers
+the configured profiles and indexes eligible history using your provider key.
+Use `/lcm status` to check progress. A change to `LCM_EMBEDDING_STORE_DIM` alone
+needs `/lcm embed warmup`. See [Voyage setup and key creation](docs/embeddings-setup.md#option-1--voyage-ai-free-tier) and [cloud privacy](#cloud-embedding-privacy).
 
 ### Verify it loaded
 
@@ -369,18 +386,18 @@ Expected signals:
 - the normal available-skills index includes `hermes-lcm`; current hosts can
   also resolve the explicit plugin-qualified skill `hermes-lcm-x:hermes-lcm`
 
-Example output for v0.31.0 from a host that registers all 16 tools and lists only LCM-X, with all three opt-in flags enabled:
+On the `main` line, output with all three opt-in flags enabled is:
 
 ```text
 Plugins (1):
-  ✓ hermes-lcm-x v0.31.0 (16 tools)
+  ✓ hermes-lcm-x v0.30.0 (16 tools)
 
 Provider Plugins:
   Context Engine: lcm-x
 ```
 
-Older `v0.23.x` stable tags instead report `hermes-lcm v0.23.x (15 tools)`
-and engine `lcm`; verify the loaded commit before treating either string as
+Older `v0.23.x` stable tags instead report plugin `hermes-lcm`
+and engine `lcm`; verify the loaded commit before treating either name as
 release proof.
 
 For source checkouts, `lcm_status`, `/lcm status`, `lcm_inspect`,
@@ -389,10 +406,10 @@ best-effort git identity:
 `plugin_git_commit`, `plugin_git_branch`, and `plugin_git_dirty`.
 
 If startup logs say LCM tools are available through `context-engine schemas` or
-mention the `Path B fallback`, that is expected on older Hermes hosts such as
-Hermes Agent v0.16. The 13 default `lcm_*` tools and any flag-enabled tools
-remain available through the context-engine path; standalone plugin-registry registration is not required
-there.
+mention the `Path B fallback`, that is expected: it is the normal path on every
+supported Hermes (1.0.3 and later), none of which advertises the registry route.
+The 13 default `lcm_*` tools and any flag-enabled tools are served through the
+context-engine path; standalone plugin-registry registration is not required.
 
 ### Update it
 
@@ -447,10 +464,12 @@ Before upgrading to v0.23.1, resolve the effective database path from
 `LCM_ENABLE_SLASH_COMMAND=true` in the old runtime's launch environment,
 restart that runtime so `/lcm` is registered, then run `/lcm backup`.
 Otherwise stop every SQLite writer and copy that configured database with its
-WAL/SHM companions as one cold set. Check out the exact stable tag/SHA, restart
-Hermes, and verify the loaded path, version, database path, schema 5, and all 15
-tools. No manual core migration is required for the upgrade itself. Existing
-cloud vectors from a pre-v0.23.1 identity require privacy-policy warmup, an
+WAL/SHM companions as one cold set. While Hermes runs, a script or plugin inside
+a Hermes process must not open, copy or hash these files itself
+([why](docs/operator-guide.md#while-hermes-runs-leave-the-stores-files-alone)). Check out the exact stable tag/SHA, restart
+Hermes, and verify the loaded path, version, database path, schema 5, and the
+tools advertised by that release and its enabled flags. No manual core migration
+is required for the upgrade itself. Existing cloud vectors from a pre-v0.23.1 identity require privacy-policy warmup, an
 identity check from the warmup/profile output, and the finite monotonic
 dry-run/apply loop in the operator guide before semantic coverage is complete.
 
@@ -526,27 +545,34 @@ separate fleet-migration change owned outside this repository.
 
 The catalog build follows the plugin-catalog admission rules: no self-updater
 (`scripts/update.sh` was removed; catalog installs update only through
-`hermes plugins update hermes-lcm-x`), `provides_hooks` matches what
-`register()` registers (`pre_llm_call`, `post_llm_call`, `subagent_start`,
-`subagent_stop`, all through `ctx.register_hook`), and `hermes plugins validate`
-reports the install scanner verdict `safe`: zero `dangerous` and zero `caution`
-(high-severity) findings. Planted-secret fixtures build their PEM markers by
-string concatenation and the bench env captures avoid piping the `env` listing, so test
-data is not read as a real key or an environment dump.
+`hermes plugins update hermes-lcm-x`), `provides_hooks` lists every hook that
+`register()` can register (`pre_llm_call`, `pre_api_request`, `post_api_request`,
+`post_llm_call`, `subagent_start` and `subagent_stop`, all through
+`ctx.register_hook`; `post_api_request` only when the turn-start defer gate is
+set with `LCM_TURN_START_DEFER_CEILING`). On Hermes 1.0.3, Hermes 1.0.5, Hermes 1.0.7 and the
+pinned upstream main, the install scanner's verdict is `safe`. Its medium-or-higher findings in
+plugin code are the committed baseline in `tests/fixtures/catalog-scanner-findings.json`:
+`python_subprocess` (medium) in `inactive_record.py` and `runtime_identity.py`.
+Hermes 1.0.3 and later treat the CPU detector's read-only `/proc/self/cgroup` and
+`/proc/self/mountinfo` reads in `cpu_capacity.py` as benign; older hosts reported
+them as `proc_access` (high), which made the verdict `caution`.
+`docs/operations/catalog-payload.md` explains them, and the real-host cell fails
+when a medium-or-higher occurrence is added or removed.
+Planted-secret fixtures build their PEM markers by string concatenation, so test
+data is not read as a real key.
 
-The scanner still lists informational (medium/low) findings; none affects the
-verdict:
+The scanner also lists these lower-severity (medium/low) findings:
 
 - `embedded_private_key`, `hardcoded_secret`, `openai_key_leaked` — planted,
   non-functional fixtures in `tests/` that prove redaction and privacy controls.
-- `python_subprocess`, `hex_encoded_string`, `uv_run`, `path_traversal` —
-  benchmark and release-gauntlet harnesses under `bench/` and `benchmarks/`
+- `python_subprocess` (beyond the two baseline files), `hex_encoded_string`,
+  `uv_run`, `path_traversal` — benchmark and release-gauntlet harnesses under `bench/` and `benchmarks/`
   that drive local Hermes runs; not loaded by the plugin.
 - `git_clone`, `unpinned_pip_install`, `dump_all_env` — install/contributor
   docs and CI (`pip install pytest numpy`), plus one doc describing an env
   dump; documentation only.
-- `eval_string`, `proc_access`, `system_passwd_access` — test assertions that
-  such strings are rejected or handled.
+- `eval_string`, `system_passwd_access` — test assertions that such strings are
+  rejected or handled.
 - `oversized_file`, `oversized_bundle`, `too_many_files` — the repository
   ships docs images, large test modules, and benchmark tooling with the plugin.
 - `agent_config_ref`, `hermes_config_ref`, `hardcoded_ip_port` (low) —
@@ -561,9 +587,9 @@ tool schemas (`ContextEngine.get_tool_schemas`), which is the intended path.
 
 ### Agent tools
 
-Use these tools for current-session recall after compaction. Use Hermes
-`session_search` for earlier separate sessions or broad cross-session history
-outside the LCM database.
+Use these tools for recall after compaction; their default scopes differ
+(see [Retrieval contract](#retrieval-contract)). Use Hermes `session_search`
+for cross-session history outside the LCM database.
 
 Both host paths hide `lcm_query_state` until `LCM_ASSERTIONS_ENABLED=true`
 and `lcm_retrieve` until `LCM_ADAPTIVE_RETRIEVAL_ENABLED=true`, plus
@@ -581,12 +607,12 @@ The manifest still declares all 16 tools.
 | `lcm_compile_evidence` | Validate one bounded provider-neutral semantic proposal against exact stored refs and return a compact evidence brief with explicit sufficiency state and an optional canonical computation. It never returns final prose or treats model claims as finite-coverage proof. |
 | `lcm_evidence_pack` | Hydrate and validate bounded baseline exact refs in the same `lcm.db`, repair only unique in-window quote spans, preserve occurrence/observation time separation, and optionally emit an immutable canonical computation trace without prose. |
 | `lcm_retrieve` | Opt-in bounded controller for one continuous answerer tool turn. It tracks typed evidence slots, permits at most three targeted calls to existing retrieval tools, accepts only exact observed refs, caps the evidence context, and can finish through `lcm_compute`. It persists evidence views and traces, never final prose. |
-| `lcm_recent` | Retrieve recent summaries by natural UTC period, preferring ready rollups and transparently falling back to time-bounded leaf summaries. |
+| `lcm_recent` | Retrieve recent summaries by natural UTC period (or by days of `LCM_SUMMARY_TIME_ZONE` with `LCM_LOCAL_DAYS` on), preferring ready rollups and transparently falling back to time-bounded leaf summaries. |
 | `lcm_load_session` | Load one ordered raw-message transcript page for an explicit `session_id`. Continues with `after_store_id` from `next_cursor`; opt into exact slice refs with `include_exact_ref=true`. |
 | `lcm_describe` | Inspect the current-session DAG or preview an `externalized_ref` without loading full content. |
 | `lcm_expand` | Recover source messages, child summaries, or externalized payloads with pagination. Use `store_id` to fetch a single raw message from a cross-session `lcm_grep` result and `include_exact_ref=true` when its returned slice must be cited or computed. |
 | `lcm_expand_query` | Answer a question using expanded current-session LCM context while returning a bounded answer. |
-| `lcm_status` | Show runtime health, context pressure, config, source lineage, and lifecycle stats. `hidden_only_streak` counts passes that publish summaries but free no host row. It clears on a session reset, a conversation change, a pass that consumes a host row, or when pressure falls under the trigger. While the streak is positive, `hidden_only_last_pass` shows the latest frontier store ID, leaves, and hidden rows. |
+| `lcm_status` | Show runtime health, context pressure, config, source lineage, and lifecycle stats. `hidden_only_streak` counts passes that publish summaries but free no host row. It clears on a session reset, a conversation change, a pass that consumes a host row, or when pressure falls under the trigger. While the streak is positive, `hidden_only_last_pass` shows the latest frontier store ID, leaves, hidden rows processed, and `hidden_rows_left`, an upper bound or null when unknown. |
 | `lcm_inspect` | Read-only operator inventory for current-session lineage, frontier/fresh-tail metadata, externalized refs/readability, compaction skip/no-op reasons, and matched ignore/stateless patterns. Returns metadata only; use retrieval tools for content. |
 | `lcm_doctor` | Run database, FTS, lifecycle, config, and context-pressure diagnostics. `compaction_progress` warns at three hidden-only passes because the host context can only shrink once compaction reaches rows the host still holds. |
 | `lcm_memory` | Default-off read-only `lookup`/`list` over this profile. Lookup accepts a name and up to 8 aliases; returns mention counts, event/write-labelled first/last times (carried times marked `time_uncertain: carried`) and sessions over all matching rows, plus capped cited snippets and compatible assertion facts. Optional question ranks up to 5 mentions across all entity matches, independently of the card limit. List groups assertion subjects by namespace; without assertions there is no registry until E2. No writes or model calls. |
@@ -635,12 +661,18 @@ Available commands:
 - `/lcm doctor clean` - read-only scan for obvious junk/noise session candidates
 - `/lcm doctor clean apply` - backup-first cleanup for safe pattern-matched
   candidates; requires `LCM_DOCTOR_CLEAN_APPLY_ENABLED=true`
+- `/lcm doctor dedupe` - read-only report of exact-copy markers
+- `/lcm doctor dedupe mark` - resumable backfill of stored content hashes and copy
+  markers; deletes nothing
 - `/lcm doctor repair` - read-only SQLite/FTS repair diagnostics
 - `/lcm doctor repair apply` - backup-first SQLite/FTS repair
 - `/lcm doctor source` - read-only scan for legacy blank-source rows
 - `/lcm doctor source apply` - backup-first normalization of legacy blank-source
   rows to `unknown`
 - `/lcm doctor retention` - read-only retention analysis
+- `/lcm doctor retention archive` - read-only whole-database preview of summarized,
+  frontier-below, aged raw-row candidates plus a per-table footprint of `lcm.db` and
+  the externalized payload store; nothing is deleted or modified
 - `/lcm backup` - timestamped SQLite backup. The snapshot holds the database only; copy the externalized payload directory named in the output alongside it when moving a backup to another host.
 - `/lcm rotate` - read-only preview of an in-place tail-preserving compact of
   the active session
@@ -687,7 +719,7 @@ use the default with one WARNING per process. `/lcm doctor` shows the effective
 | Variable | Default | Use |
 |----------|---------|-----|
 | `LCM_CONTEXT_THRESHOLD` | `0.75` | Fraction of the context window that triggers LCM compaction; the survival fit (`LCM_SURVIVAL_FIT`) protects against overflow, so the trigger does not need to be low for safety |
-| `LCM_TURN_START_DEFER_CEILING` | `0` | Opt-in share of the model window below which automatic compaction waits during a tool turn. Requires host response stop reasons. Use `0` to disable or a finite ratio greater than zero and below `1 - LCM_SURVIVAL_RESERVE`. |
+| `LCM_TURN_START_DEFER_CEILING` | `0` | Opt-in share of the model window below which automatic compaction waits during a tool turn. The Hermes `post_api_request` hook arms the tool-turn phase when its `finish_reason` is `tool_use` or `tool_calls`. Use `0` to disable or a finite ratio greater than zero and below `1 - LCM_SURVIVAL_RESERVE`. |
 | `LCM_ABSOLUTE_THRESHOLD_TOKENS` | `0` | If `> 0`, force compaction at this absolute prompt-token count instead of `context_length × LCM_CONTEXT_THRESHOLD`. Cross-model context-health setpoint (common coding default: `130000`) so large windows do not delay compaction and degrade recall. Also settable as `lcm.context_threshold_tokens` in config.yaml; the environment variable wins when it holds an integer (`0` turns the YAML value off); an empty or non-integer value falls back to the YAML key. |
 | `LCM_MODEL_THRESHOLDS` | empty | Per-model threshold overrides. Format: `"glm-5.2:0.70,glm-5.2-1M:0.25"`. Keys matched as substrings (longest wins). Also settable as `lcm.model_thresholds` in config.yaml. |
 | `LCM_FRESH_TAIL_COUNT` | `24` | Recent messages protected from compaction |
@@ -705,14 +737,17 @@ use the default with one WARNING per process. `/lcm doctor` shows the effective
 | `LCM_SUMMARY_PREFIX_TARGET_TOKENS` | `0` | Positive values override the ratio. When the tokens setting is not positive and the ratio is `0`, the sweep uses one leaf budget capped at a quarter of the compaction threshold |
 | `LCM_SUMMARY_PREFIX_TARGET_RATIO` | `0` | Summary-frontier budget as a share of the model window, used when the tokens setting is not positive. Env only, valid from `0` up to but excluding `1` |
 | `LCM_BACKGROUND_LEAF_PREP_ENABLED` | `false` | #787 slice 1: after each turn, summarise the oldest raw backlog above the frontier off-turn (never the fresh tail) once the host count passes P = threshold − 0.15 × window, and at the threshold crossing publish those prepared leaves through the fenced publication, with no model call, down to L = threshold − max(2 × chunk, 0.1 × window); still above L, the turn runs the normal path. Prepared leaves are in memory only. Off on windows where P ≤ 0.30 × window or L ≤ 0, when `auxiliary.compression.max_concurrency` is 1, and while ignore-message patterns are set. `/lcm status` reports `background_leaf_prep` counters while on |
-| `LCM_BACKGROUND_LEAF_PREP_MAX_CALLS` | `8` | The background preparation's own spend guard: summariser calls per window (it also waits while the foreground guard has fewer than 2 calls left, and uses its own `prep:` circuit keys) |
+| `LCM_BACKGROUND_LEAF_PREP_MAX_CALLS` | `8` | The background preparation's own spend guard: summariser calls per window (it also waits while the foreground guard has fewer than 2 calls left, and uses its own `prep:` circuit keys). At the limit preparation holds back and starts no backoff (#3443): the held job returns, and once the oldest call has left the window the next job can prepare again (the other admission checks still apply), so an idle session prepares nothing until its next turn. The `lcm_status` tool counts each job it holds back as `held_by_spend_guard` (under `background_leaf_prep`), and one INFO line per window says it is holding back |
 | `LCM_BACKGROUND_LEAF_PREP_WINDOW_S` | `600` | The window of that guard, in seconds |
+| `LCM_BACKGROUND_MERGE_PREP_ENABLED` | `false` | With leaf preparation enabled, prepare merges after the leaf step on turn ends that already enqueue a job, even when the leaf level rule prepares no leaves. Merges use at most half the shared call window, a merge call needs more than half of the limit left and at least two calls, so a limit of 1 allows none. A last-resort merge result is retried only after the sources or summary route change. Compaction can publish matching merges from memory without a model call |
 | `LCM_FOREGROUND_SOFT_SECONDS` | `60` | Sweep soft target, counted from `compress()` entry: after the first stored leaf or condensed node, no summariser call starts unless its recent duration says it ends by then (`0` = none; at most the hard bound) |
 | `LCM_FOREGROUND_HARD_SECONDS` | `120` | Sweep hard bound, counted from `compress()` entry: no summariser call starts unless it is expected to end, with a finalize reserve, by then, and none gets a timeout past it (`0` or invalid = `120`) |
 | `LCM_NEW_SESSION_RETAIN_DEPTH` | `2` | DAG depth retained after manual `/new` (`-1` all, `0` none) |
 | `LCM_DATABASE_PATH` | auto | SQLite database path. Empty config resolves to `HERMES_HOME/lcm.db`; plugin installs or operators may set this env var to another profile-scoped path such as `${HOME}/.hermes/hermes-lcm.db`. |
+| `LCM_ALLOW_SHARED_DATABASE` | false | Allow a profile to deliberately open a database outside its own default path, even if the store has another profile's stamp. |
 | `LCM_FTS_INTEGRITY_CHECK_INTERVAL_HOURS` | `24` | Minimum hours between startup FTS5 deep integrity-checks (O(index size)). `0` checks every startup; a negative value never checks on startup. Structural checks always run regardless. |
 | `LCM_ENABLE_SLASH_COMMAND` | `false` | Enable the optional `/lcm` operator command surface |
+| `LCM_EMBEDDING_AUTO_CATCHUP_ENABLED` | `true` | Register missing or changed cloud profiles and catch up in bounded background passes. When catch-up is inactive, registered summary profiles use single-pass maintenance and cloud chunks require manual backfill |
 
 When `LCM_FRESH_TAIL_MAX_TOKENS` is above `0`, the protected suffix must satisfy
 both the message-count and token bounds. While `LCM_FRESH_TAIL_COUNT` is nonzero
@@ -721,6 +756,34 @@ that would begin inside an assistant tool-call/result group is moved back to tha
 assistant even when doing so exceeds a configured bound.
 
 ### Filtering and storage settings
+
+Keep one store per Hermes profile at `<home>/lcm.db`. LCM-X refuses a
+database stamped for another profile when opened outside that default path.
+Check inherited `LCM_DATABASE_PATH` values on gateways serving multiple
+profiles, and set `LCM_ALLOW_SHARED_DATABASE=true` only for deliberate sharing.
+
+Recall experiments can opt into a different recency floor or stemmed full-text
+grep through `config.yaml` (the corresponding environment variables take precedence):
+
+```yaml
+lcm:
+  recall_recency_floor: 0.5  # LCM_RECALL_RECENCY_FLOOR; 0..1, 1 disables decay
+  recall_grep_stemmed: false  # LCM_RECALL_GREP_STEMMED; ready Porter index, OR relevance
+```
+
+These values preserve existing recall and grep answers. Invalid recency floors
+warn and use `0.5`. Enabling stemmed grep also sorts a top-level uppercase `OR`
+query by relevance when `sort` is omitted; an explicit sort is preserved.
+The [configuration reference](skills/hermes-lcm/references/configuration.md#recall-ranking)
+describes index fallback and timestamp handling.
+
+**What is stored where**
+
+- Raw messages and summaries live in the local SQLite store, `lcm.db`.
+- Large tool outputs move to separate plugin-managed JSON payload files under the Hermes home by default.
+- Keep those payload files with the database: they are needed to recover externalized content.
+- Local FastEmbed runs in process; non-local embedding providers receive copies only when configured and enabled.
+- Optional Voyage reranking sends the query and candidate snippets; cloud-copy privacy is separate from durable redaction.
 
 | Variable | Default | Use |
 |----------|---------|-----|
@@ -737,7 +800,7 @@ assistant even when doing so exceeds a configured bound.
 | `LCM_LARGE_OUTPUT_ACTIVE_REPLAY_STUB_THRESHOLD_TOKENS` | `10000` | First-sight threshold: a new tool result over this many tokens is stubbed at ingest |
 | `LCM_LARGE_OUTPUT_ACTIVE_REPLAY_STUB_AGED_THRESHOLD_TOKENS` | `2000` | Aged tier: at a compaction, a tool result outside the fresh tail is stubbed from this many tokens (`0` = the first-sight threshold; never above it) |
 | `LCM_STUB_FIRST_EXIT_TARGET_RATIO` | `0` | Lowers the stub-first exit's target (#671) to min(built-in, int(ratio x threshold)); `0` keeps the built-in min(threshold - `LCM_LEAF_CHUNK_TOKENS`, 0.95 x threshold); `>= 0` and `<= 1`, else the built-in target with a config warning |
-| `LCM_DEPTH_TARGET_RATIO` | `0` | Stop a threshold sweep when the estimated whole prompt reaches this share of the model window. Env only, off at `0`, and active only below the compaction trigger. Active sweeps calibrate estimated token savings against the host prompt figure after subtracting booked fixed load, using a scale from 1 to 4. Setting the ratio also enables bounded catch-up with the default foreground budgets. |
+| `LCM_DEPTH_TARGET_RATIO` | `0` | Stop a threshold sweep when the estimated whole prompt reaches this share of the model window. Env only, off at `0`, and active only below the compaction trigger. Active sweeps calibrate estimated token savings against the host prompt figure after subtracting booked fixed load, using a scale from 1 to 4. Setting the ratio also enables bounded catch-up with the default foreground budgets. Known issue with a target set: a pass can make more leaf calls, so each pass has more chances to meet [#2869](https://github.com/electricsheephq/lcm-x/issues/2869) (see the v0.31.0 release notes). |
 | `LCM_LARGE_OUTPUT_TRANSCRIPT_GC_ENABLED` | `false` | Removed in v0.30.0; parsed and ignored (#1246). Setting it true logs one warning per process; summarized tool rows are no longer rewritten |
 | `LCM_DOCTOR_CLEAN_APPLY_ENABLED` | `false` | Permit destructive `/lcm doctor clean apply` in trusted operator contexts |
 | `LCM_EMPTY_LIFECYCLE_GC_ENABLED` | `true` | Master toggle for automatic pruning of lifecycle rows for sessions that never ingested any messages or summary nodes |
@@ -760,12 +823,35 @@ assistant even when doing so exceeds a configured bound.
 | `LCM_EXPANSION_CONTEXT_TOKENS` | `32000` | Context budget used by the auxiliary LLM for `lcm_expand_query` |
 | `LCM_SUMMARY_TIMEOUT_MS` | `120000` | Timeout for one summarization call (inherits `auxiliary.compression.timeout` when that is set); the foreground time budget can cut a call shorter |
 | `LCM_SHUTDOWN_COMPACTION_WAIT_S` | `10.0` | Seconds shutdown waits for active compaction after taking the lifecycle lease; on timeout connections stay open for a later shutdown retry. New compactions return the host messages unchanged once shutdown starts. Finite nonnegative float, capped at `86400`; invalid values use the default. |
-| `LCM_SUMMARY_PROMPT_VERSION` | `1` | 1 = today's prompts; 2 = the frontier prompt with the focus directives in the policy and a 3× output ceiling |
+| `LCM_SUMMARY_PROMPT_VERSION` | `1` | `1` uses the original prompts. `2` uses six headings, focus directives in the policy, and a 3× output ceiling. `3` keeps names paired with values in condensed summaries. `4` records rules and requests as dated events. `5` adds sender-origin guidance with stamps, terse wording and a rule's stated or implied end. The date audit reads only `YYYY-MM-DD` dates in a reply. Its unsourced-date count excludes today and dates within one day of the node's time window. With `4` or `5`, temporal rollups use the merge contract and level-3 repair uses version `1` prompts. Versions `4` and `5` warn when input stamps are off because the summariser is missing the current date. |
+| `LCM_SUMMARY_INPUT_STAMPS` | `false` | Add stored message times and IDs to leaf input and the current date and time to leaf and merge prompt policy. Each provider call marks real leaf labels with a fresh code. LCM-X also quotes body lines that match a label pattern. A merged message shows all source IDs joined by `+` and the earliest usable time. If the earliest and latest usable times are at least one minute apart, the stamp shows both. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. |
+| `LCM_SUMMARY_SENDER_PLATFORMS` | `telegram,discord,whatsapp,whatsapp_cloud,slack,signal,mattermost,matrix,sms,dingtalk,feishu,wecom,weixin,bluebubbles,qqbot,yuanbao,desktop,local` | Also `lcm.summary_sender_platforms` in config.yaml. The environment takes precedence. Enter comma-separated platform names, lowercased on load. In version `5` with stamps on, sender tags appear only when LCM-X finds sender evidence for the conversation. A tag is `USER(SENDER RECORDED)` when every covered user row has a sender from a listed platform, and `USER(NO SENDER)` otherwise. Empty or invalid values warn and keep the default. Including `*` allows every platform. A recorded sender identifies the account the host named, and establishing who typed the line requires separate evidence. |
+| `LCM_SUMMARY_COVERAGE_LINE` | `false` | Prefix new leaf and condensed summaries with the time and ID ranges of their stored source messages. Existing summaries retain their text until level-3 repair recomputes the line of a node it repairs. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. |
+| `LCM_SUMMARY_COVERAGE_LINE_LEGACY` | `false` | Show a `Covers:` line in the prompt for a summary that lacks one. The range comes from the summary's stored source messages in `LCM_SUMMARY_TIME_ZONE`. Environment only. |
+| `LCM_SUMMARY_CITATION_DATES` | `false` | In a new summary that covers more than one local day, write the day beside a cited message number where the line shows no date: `(#12 on 12-04)`. It needs `LCM_SUMMARY_COVERAGE_LINE=true`, `LCM_SUMMARY_INPUT_STAMPS=true` and prompt version `4` or `5`. Existing summaries keep their text. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. |
+| `LCM_SUMMARY_TIME_ZONE` | `UTC` | IANA display time zone for stamps, the prompt date and coverage lines. An unknown or unavailable zone falls back to UTC with a config warning. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. With `LCM_LOCAL_DAYS` on, it also sets the days of the rollups and `lcm_recent`, and a change rebuilds the rollups. |
+| `LCM_LOCAL_DAYS` | `false` | With it on, the days, weeks and months of the rollups and of `lcm_recent` are those of `LCM_SUMMARY_TIME_ZONE` instead of UTC, and `lcm_recent` names the zone in `time_zone`. The store notes the zone its rollups were built for. After a change of zone, or of this setting, the next maintenance pass marks every rollup stale and rebuilds them, about one model call for each period with content; until then `lcm_recent` answers from summaries. One store has one zone. Environment only. |
 | `LCM_NATIVE_RECOVERY` | `false` | removed in v0.25.0; ignored if set (`true` logs one WARNING each time the plugin loads) |
-| `LCM_SURVIVAL_FIT` | `true` | When compaction cannot bring the returned list under the model window (a publication failure, a sweep deadline, a lock), drop the oldest whole user turns from live context until it fits; an oversized newest turn gets a bounded projection. Nothing is deleted: the rows stay stored and reachable with `lcm_grep` / `lcm_load_session`. Logs `LCM survival fit applied`, warns the user once, and `/lcm doctor` reports `survival_fit` as history without changing its status. The `lcm_doctor` tool returns it in the top-level `survival_fit` field, or null when no fit is recorded |
+| `LCM_SURVIVAL_FIT` | `true` | When compaction cannot bring the returned list under the model window (a publication failure, a sweep deadline, a lock), drop the oldest whole user turns from live context until it fits; an oversized newest turn gets a bounded projection. After the provider has rejected a request, finished tool steps of the newest turn can leave it too, oldest first. Nothing is deleted: the rows stay stored and reachable with `lcm_grep` / `lcm_load_session`. Logs `LCM survival fit applied`, warns the user once, and `/lcm doctor` reports `survival_fit` as history without changing its status. The `lcm_doctor` tool returns it in the top-level `survival_fit` field, or null when no fit is recorded |
 | `LCM_SURVIVAL_RESERVE` | `0.15` | Share of the model window the survival fit keeps free for the response and host overhead (the fit target is window x (1 - reserve), minus the observed host overhead) |
 | `LCM_EXPANSION_TIMEOUT_MS` | `120000` | Timeout for one `lcm_expand_query` synthesis call |
 | `LCM_CRITICAL_BUDGET_PRESSURE_RATIO` | `0.0` | Disabled at `0.0`; when set, permits critical-pressure bypasses for bounded deferred catch-up only |
+
+For agents that read untrusted content, consider keeping prompt version `5` off.
+Version `5` lowers the chance that a summary reports text from tools, files or other agents as a
+person's instruction. It can still happen. Quoting label-like text and adding a per-call code to
+real labels are safeguards. A replay found no measured gain from the code over the version `5` rules
+alone. If the stamped text cannot be coded, the summariser gets the labels without the code.
+A leaf stored whole has no per-call code.
+
+Explicit `openai-codex/<model>` overrides select the registered Hermes Codex
+provider rather than sending the entire string to the auxiliary task's default
+endpoint. For example, `LCM_SUMMARY_FALLBACK_MODELS=openai-codex/gpt-5.6-luna`
+keeps the primary summary route and tries Codex only after it fails or is rejected.
+Hermes must expose `openai-codex` in its provider registry and have working Codex
+authentication; LCM does not provision credentials. `custom:openai-codex/<model>`
+normalizes to the same built-in provider, not a separate custom endpoint.
+OpenRouter namespaces such as `anthropic/...` and `google/...` remain model-only.
 
 Advanced compaction, assembly, and extraction knobs are defined in `config.py`.
 
@@ -774,7 +860,8 @@ Advanced compaction, assembly, and extraction knobs are defined in `config.py`.
 > **Unsupported/experimental: not maintained; do not enable.** Durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) stays off by default. It is no longer maintained, and a bug that occurs only with it enabled is not fixed. The cloud embedding privacy filter (`LCM_EMBEDDING_PRIVACY_ENABLED`) is a separate setting, and this note does not cover it. If you already enabled it, set it to `false`; rows it already redacted stay redacted, and new content is then stored without redaction.
 
 LCM is lossless by default: durable messages, FTS rows, summaries, and payloads
-remain untouched unless `LCM_SENSITIVE_PATTERNS_ENABLED=true` is explicitly set.
+remain untouched by redaction unless `LCM_SENSITIVE_PATTERNS_ENABLED=true` is explicitly set.
+Two opt-ins discard content by design: durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) and message ignore patterns (`LCM_IGNORE_MESSAGE_PATTERNS`); the operator's `/lcm doctor clean apply` deletes on purpose (off by default, takes a backup first). Sessions matched by `LCM_IGNORE_SESSION_PATTERNS` or `LCM_STATELESS_SESSION_PATTERNS` (both empty by default) are not stored at all.
 The experimental cloud embedding privacy filter defaults to off. Set
 `LCM_EMBEDDING_PRIVACY_ENABLED=true` to opt in for known cloud providers.
 Warmup, backfill, and semantic-query dispatch require a nonempty catalog
@@ -863,8 +950,9 @@ with LCM, trust live LCM status after a normal message has initialized the
 session.
 
 For the 2026-08-31 gpt-5.4 Codex-auth retirement, migrate to `gpt-5.6-sol`
-(quality) or `gpt-5.6-luna` (cost); `codex_gpt_long_context` remains correct for
-their 272K effective window.
+(quality) or `gpt-5.6-luna` (cost); `codex_gpt_long_context` still applies.
+LCM-X budgets against the window Hermes reports for the route (shown as
+`context_length` in `/lcm status`); 272K is the window the preset was measured at.
 
 ### Tuning for large context windows
 
@@ -892,7 +980,7 @@ Examples, as math rather than universal recommendations:
 | `1000000` | `400000` | `0.40` |
 | `1000000` | `600000` | `0.60` |
 
-With a host that passes response stop reasons, this profile example defers
+This profile example defers
 eligible mid-turn passes from 500,000 up to 700,000 prompt tokens on a
 1M-token window. At 700,000, on forced overflow, or at the next turn start,
 the normal gates decide whether to compact.
@@ -910,7 +998,7 @@ ceiling above an absolute or lowered trigger warns as unanchored. Global and
 per-model ratio triggers below the effective ceiling are quiet while they
 retain their window-derived value. Both warnings show the effective ceiling and
 trigger in tokens and name the cap when it limits deferral. The first deferral
-in an episode logs at INFO and subsequent deferrals log at DEBUG. With the
+in an episode logs at INFO and subsequent deferrals log at DEBUG. An episode runs from its first deferral until a foreground gate check that does not defer, the turn's final response, the turn end, a foreground pass or a session reset. With the
 ceiling enabled, `/lcm status` shows the configured share and its token value
 alongside `turn_start_deferred_checks`, the number of gate checks deferred
 since the last session bind or reset (a side-channel session's bind resets it
@@ -1126,7 +1214,26 @@ readable through `externalized_ref`, `lcm_expand`, and `lcm_expand_query`.
 
 ## Retrieval contract
 
-LCM retrieval tools default to current-session scope. `lcm_grep` accepts
+Default scopes in Hermes (all reads stay within this profile's local LCM store):
+
+| Tool | Default scope |
+|------|---------------|
+| `lcm_grep` | Active session and its delegated descendants; `session_scope='all'` or `'session'` opts into broader archive search. |
+| `lcm_recall` | All conversations and all time; the current conversation gets a soft ranking boost, not a scope restriction. |
+| `lcm_recent` | Active conversation; leaf fallback includes its last-finalized session. |
+| `lcm_load_session` | Requires an explicit `session_id`; no implicit scope. |
+| `lcm_describe` | Current-session DAG or payload; explicit `session_id` selects another DAG. |
+| `lcm_expand` | Current-session node or payload; explicit `session_id` selects another session, while `store_id` works across sessions. |
+| `lcm_expand_query` | Current session; explicit `session_ids` selects up to 20 sessions. |
+| `lcm_memory` (opt-in) | Entity mentions across this profile's sessions. |
+| `lcm_query_state` (opt-in) | This profile's assertions for the required subject; optional `scope_key` filters them. |
+| `lcm_compute` | Supplied exact evidence refs. |
+| `lcm_compile_evidence`, `lcm_evidence_pack` | Baseline exact refs; any retrieval probe uses cross-conversation `lcm_recall`. |
+| `lcm_retrieve` (opt-in) | Uses the scope of each retrieval tool it dispatches. |
+
+Payload reads also include compression-rotation predecessors; node expansion can follow source rows from earlier sessions.
+
+`lcm_grep` accepts
 `session_scope='all'` or `session_scope='session'` as an explicit opt-in for
 bounded archive search over rows already present in `lcm.db` (raw-message hits
 only). Once a session id is known, `lcm_load_session` can enumerate that
@@ -1137,9 +1244,11 @@ LCM database.
 Within the current session, `source` filters raw rows directly and filters
 summary nodes by descendant raw-message source lineage. `unknown` is a real
 source value, not a wildcard. Legacy blank-source rows are treated as `unknown`.
-`role`, `time_from`, and `time_to` are raw-message filters applied in the message
-search query before result limiting. When a raw-message filter is active,
-`lcm_grep` returns raw rows only and reports `summary_results_omitted`.
+The `lcm_grep` message search query applies `role`, `time_from`, and `time_to`
+before result limiting.
+Current-scope full-text search also returns summaries whose covered span overlaps
+the time window, inclusive at both ends. With a `role` or `conversation_id` filter,
+it returns only raw message hits and reports `summary_results_omitted`.
 
 Tool responses are bounded so one retrieval call cannot flood the main context.
 
@@ -1163,6 +1272,9 @@ carried-over current-session node recovers the original raw message sources even
 when those sources still belong to a previous session.
 
 ## Use LCM-X memory from Claude Code (read-only)
+
+To keep a memory of your Claude Code sessions themselves, use LCM-X for Claude Code
+([Install](#claude-code)). This section reads a Hermes profile's store from Claude Code.
 
 `scripts/lcm_x_mcp.py` is a stdio MCP server over one Hermes profile's LCM-X
 store. It serves `lcm_recall`, `lcm_grep`, `lcm_expand`, `lcm_load_session` and
@@ -1257,8 +1369,8 @@ The script is intentionally conservative:
   migrates compatible summary rows into Hermes `summary_nodes`
 - JSONL imports migrate raw message rows only; JSONL does not carry a summary DAG
 - imported rows keep explicit provenance in `session_id` and `source`, for
-  example `openclaw-lcm:agent:sammy:<source-session>` or
-  `openclaw-jsonl:agent:sammy:<source-session>`
+  example `openclaw-lcm:agent:example:<source-session>` or
+  `openclaw-jsonl:agent:example:<source-session>`
 - the SQLite default provenance identity is the source `conversations.session_id`,
   preserving source session boundaries even when many conversations share one
   `session_key`
@@ -1278,8 +1390,7 @@ The script is intentionally conservative:
   summaries, and tool payloads may contain sensitive user data
 
 This is a local archive migration path. It does not make LCM a general memory
-provider, and it does not change the current-session retrieval contract for
-agent tools.
+provider, and it does not change the per-tool retrieval scopes above.
 
 For databases that already contain large historical tool rows,
 `scripts/backfill_externalized_tool_outputs.py` can pre-create native recovery
@@ -1303,6 +1414,12 @@ resolves the same active LCM runtime as `lcm_status`, including its foreground
 view while an ignored or stateless side channel is bound. Before the first
 normal message constructs an agent, or in a genuinely sessionless process,
 `session_id: (unbound)` and `threshold_tokens: (uninitialized)` remain expected.
+
+### `database disk image is malformed` or `file is not a database`
+
+The store is damaged. Stop every Hermes process and follow
+[Recover a damaged store](docs/operations/recover-damaged-store.md).
+[SQLite audit hook and store locks](docs/sqlite-audit-hook.md).
 
 ### Errors in one process after `hermes update` or an LCM-X update
 
@@ -1336,6 +1453,8 @@ exposes retrieval tools that can drill back into exact stored sources.
   <img src="docs/architecture.png" alt="LCM-X architecture" width="700">
 </p>
 
+<p align="center"><sub>Illustration. The fresh tail defaults to the last 24 messages (<code>LCM_FRESH_TAIL_COUNT</code>) within a token cap (<code>LCM_FRESH_TAIL_MAX_TOKENS</code>). The store is a local SQLite file that keeps every raw message by default. It is not write-protected. The opt-ins listed under <a href="#try-it">Try it</a> (sensitive-pattern redaction, message ignore patterns and the operator's <code>/lcm doctor clean apply</code>) remove content on purpose, and sessions matched by the ignore or stateless session patterns are not stored at all.</sub></p>
+
 ## How it works
 
 1. **Ingest** - persist each message in SQLite with FTS metadata
@@ -1357,7 +1476,7 @@ exposes retrieval tools that can drill back into exact stored sources.
 - [Operator guide](docs/operator-guide.md) — install, activation, full
   configuration reference, diagnostics
 - [Retrieval tools reference](docs/retrieval-tools.md) — exact tool contracts
-- [Current project state](docs/project-status.md) — v0.27.0 stable baseline,
+- [Current project state](docs/project-status.md) — stable release,
   separate main-development identity, active work, and proof boundaries
 - [Benchmark methodology and results](benchmarks/METHODOLOGY.md) — retrieval
   and judged-QA evaluation contracts, reproduction, and landed result index
@@ -1409,8 +1528,8 @@ See [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for project conduct expectations
 and [SECURITY.md](SECURITY.md) for vulnerability reporting.
 See the [releases page](https://github.com/electricsheephq/lcm-x/releases),
 [tags page](https://github.com/electricsheephq/lcm-x/tags), and
-[CHANGELOG](CHANGELOG.md) for version history. The releases page marks the latest stable
-GitHub Release; verify its exact SHA before installation.
+[CHANGELOG](CHANGELOG.md) for version history. The release marked **Latest** is the current
+stable one; verify its exact SHA before installation.
 
 ## License
 

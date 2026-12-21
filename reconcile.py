@@ -92,6 +92,7 @@ _PRESERVED_TODO_CONTEXT_PREFIX = "[Your active task list was preserved across co
 _TODO_ITEM_LINE_RE = re.compile(r"(?:  )*- \[[ x>~?]\] ")
 _TODO_ITEM_END_RE = re.compile(r" \((?:pending|in_progress|completed|cancelled)\)$")
 _PRUNED_SKILL_RELOAD_NOTICE_HEADER = "[Skills pruned during compression — reload before acting on these tasks]"
+_TODO_CLOSING_LINE = "[End of preserved task list]"  # Hermes v0.23.6 and newer
 # #773: the host's anti-growth salvage (hermes-agent agent/context_compressor.py _PRUNED_TOOL_PLACEHOLDER,
 # salvage_grown_transcript) rewrites an old tool output in its list to exactly this text and keeps the
 # tool_call_id. The rewritten row is the stored occurrence, not a new one; the store keeps the full output.
@@ -360,13 +361,16 @@ def _has_lossy_redacted_identity(identity: tuple[str, str, str, str, str]) -> bo
 def _todo_annotation_span(content: str, start: int) -> int:
     """#516: the end of the todo annotation whose header starts at ``start``: the header line, its
     item block (an item whose text holds a blank line runs on to its status), then a reload notice
-    block. Past that, after a blank line, is a row the host merged in: kept, never cut."""
+    block; the host's closing line, where it writes one, ends all of it. Past that, after a blank
+    line, is a row the host merged in: kept, never cut."""
     lines = content[start:].split("\n")
     end = start + len(lines[0])
     if len(lines) < 2 or not _TODO_ITEM_LINE_RE.match(lines[1]):
         return end  # no item line: not a rendered snapshot (the host renders none), the header alone
     notice = open_item = False
     for index, line in enumerate(lines[1:], 2):
+        if line == _TODO_CLOSING_LINE and not open_item:
+            return end + 1 + len(line)
         if not line.strip() and not open_item:
             if notice or index >= len(lines) or not lines[index].startswith(_PRUNED_SKILL_RELOAD_NOTICE_HEADER):
                 break
@@ -643,7 +647,7 @@ def _strip_volatile_host_scaffolding(content: str) -> str:
     return content
 
 
-# Live replay identities of rows that read no state are remembered (#2856). The gate's kinds name
+# Replay identities of rows that read no state are remembered, live and stored (#2856). The gate's kinds name
 # every branch of the identity that reads the store, the DAG, disk, the config or engine state; a row carrying
 # none of their markers (in its content or in any string of its tool calls) has an identity that is a function
 # of its key alone. Markers with no importable constant are named once here: _EXTERNALIZED_REF_RE's two heads
@@ -666,19 +670,57 @@ _REPLAY_IDENTITY_MEMO_MAX_BYTES = 32 * 1024 * 1024  # R3: this memo's share of 6
 _REPLAY_IDENTITY_MEMO_MAX_ROW_BYTES = 1024 * 1024
 
 
-def _freeze_replay_identity_value(value: Any) -> tuple:
+# JSON parsing gives up at a nesting depth that depends on the caller's stack depth, so a deeply nested string can
+# parse at one call site and raise RecursionError at a deeper one. A remembered identity would hide that difference,
+# so text whose brackets could nest anywhere near the limit is never remembered (its depth is at most this count).
+_REPLAY_IDENTITY_MEMO_MAX_BRACKETS = 100
+
+
+def _replay_identity_text_is_shallow(text: str) -> bool:
+    # Canonicalisation decodes JSON strings found inside decoded JSON, and an escape can spell a bracket or another
+    # backslash (\u005b, \u005c...). Every escape starts with one backslash and decodes to one character, so the
+    # number of '[', '{' and '\\' characters never grows from one decode to the next: counting all three bounds the
+    # nesting any decode depth can reach.
+    return text.count("[") + text.count("{") + text.count("\\") <= _REPLAY_IDENTITY_MEMO_MAX_BRACKETS
+
+
+def _shallow_replay_identity_text(text: str) -> str:
+    if not _replay_identity_text_is_shallow(text):
+        raise TypeError("not a replay identity memo input")
+    return text
+
+
+_REPLAY_IDENTITY_MEMO_MAX_DEPTH = 16  # containers nested deeper than this are never remembered (encoding depth)
+# Any cache shortens the call path, so near the interpreter's recursion limit a fresh computation could raise where a
+# hit would return. An admitted row nests at most MAX_BRACKETS + MAX_DEPTH + 1 = 117 levels, and canonicalisation uses
+# at most about two Python frames per level plus the body's own frames (under 300 in all); a hit is served only with
+# more headroom than that, so a fresh call there could not have raised either. With less, the row is computed fresh,
+# exactly as before. Native (C) stack exhaustion from unusual host callback stacks is outside this bound.
+_REPLAY_IDENTITY_MEMO_MIN_HEADROOM = 400
+
+
+def _replay_identity_stack_headroom() -> int:
+    frame, depth = sys._getframe(1), 0
+    while frame is not None:
+        depth, frame = depth + 1, frame.f_back
+    return sys.getrecursionlimit() - depth
+
+
+def _freeze_replay_identity_value(value: Any, depth: int = 0) -> tuple:
     """A hashable, type-tagged copy of a plain JSON value (exact str, int, float, bool, None, list, and dict with
     exact str keys, all the way down): True/1/1.0 never collide, dicts keep item order, floats compare by repr.
     Anything else raises TypeError (no memo): its identity may fall back to ``str(value)``."""
     kind = type(value)
+    if depth > _REPLAY_IDENTITY_MEMO_MAX_DEPTH:
+        raise TypeError("not a replay identity memo input")
     if kind is str:
-        return ("s", value)
+        return ("s", _shallow_replay_identity_text(value))
     if kind is dict:
-        if any(type(k) is not str for k in value):
+        if any(type(k) is not str or not _replay_identity_text_is_shallow(k) for k in value):
             raise TypeError("not a replay identity memo input")
-        return ("d", tuple((("s", k), _freeze_replay_identity_value(v)) for k, v in value.items()))
+        return ("d", tuple((("s", k), _freeze_replay_identity_value(v, depth + 1)) for k, v in value.items()))
     if kind is list:
-        return ("l", tuple(_freeze_replay_identity_value(v) for v in value))
+        return ("l", tuple(_freeze_replay_identity_value(v, depth + 1) for v in value))
     if kind is bool:
         return ("b", value)
     if kind is int:
@@ -711,34 +753,39 @@ def _frozen_replay_identity_walk(frozen: tuple) -> tuple[list, int]:
 
 
 def _replay_identity_memo_gate(role: str, content: str, frozen_calls: tuple) -> frozenset[str]:
-    """The impure kinds a live row carries; empty = its identity reads no state and may be remembered.
-    Unconditional on ``role`` and on the identity flags: over-approximation only costs a memo entry."""
+    """The impure kinds a row carries; empty = its identity reads no state and may be remembered. Unconditional
+    on ``role``, on ``stored_row`` and on the identity flags: over-approximation only costs a memo entry. Every
+    string of the calls is scanned, dict keys included (a stored row's payload restore rewrites keys too)."""
     texts = [content, *_frozen_replay_identity_walk(frozen_calls)[0]]
     return frozenset(kind for kind, markers in _REPLAY_IDENTITY_MEMO_GATE
                      if any(marker in text for text in texts for marker in markers))
 
 
 _REPLAY_IDENTITY_FIELDS = ("role", "content", "tool_calls", "tool_call_id", "tool_name", "name")
+_REPLAY_IDENTITY_STORED_FIELDS = (*_REPLAY_IDENTITY_FIELDS, "session_id")  # read only by the payload restore
 
 
-def _replay_identity_memo_key(fields: tuple, strip_carrier: bool, allow_pruned_tool_alias: bool) -> tuple:
-    """(key, frozen calls) from a live row's _REPLAY_IDENTITY_FIELDS, each read from the row once; TypeError when
-    role, tool_call_id, tool_name or name is not an exact str/None, or content and tool calls are not plain JSON
-    all the way down (a subclass could compare equal to another value, an object falls back to its str())."""
-    role, content, calls, call_id, tool_name, name = fields
+def _replay_identity_memo_key(fields: tuple, strip_carrier: bool, allow_pruned_tool_alias: bool,
+                              stored_row: bool = False) -> tuple:
+    """(key, frozen calls) from a row's _REPLAY_IDENTITY_FIELDS (_REPLAY_IDENTITY_STORED_FIELDS for a stored row),
+    each read from the row once; TypeError when role, tool_call_id, tool_name, name or a stored row's session_id
+    is not an exact str/None, or content and tool calls are not plain JSON all the way down (a subclass could
+    compare equal to another value, an object falls back to its str())."""
+    role, content, calls, call_id, tool_name, name, *session = fields
     if type(content) not in (str, list, dict, type(None)) or any(
-            type(value) not in (str, type(None)) for value in (role, call_id, tool_name, name)):
+            type(value) not in (str, type(None)) for value in (role, call_id, tool_name, name, *session)):
         raise TypeError("not a replay identity memo input")
     if type(content) is not str:
         _freeze_replay_identity_value(content)
     frozen_calls = _freeze_replay_identity_value(calls)
     role = role or "unknown"
-    return (False, bool(strip_carrier), bool(allow_pruned_tool_alias), role, normalize_content_value(content) or "",
-            call_id or "", frozen_calls, (tool_name or name or "") if role == "tool" else ""), frozen_calls
+    return (bool(stored_row), bool(strip_carrier), bool(allow_pruned_tool_alias), role,
+            _shallow_replay_identity_text(normalize_content_value(content) or ""), call_id or "", frozen_calls,
+            (tool_name or name or "") if role == "tool" else ""), frozen_calls
 
 
 class _ReplayIdentityMemo:
-    """One epoch's remembered live identities; replaced whole on an epoch change or overflow."""
+    """One epoch's remembered identities; replaced whole on an epoch change or overflow."""
     __slots__ = ("epoch", "entries", "size", "lock")
 
     def __init__(self, epoch):
@@ -1332,18 +1379,18 @@ class ReconcileMixin:
         strip_carrier: bool = True, allow_pruned_tool_alias: bool = True, store=None, hermes_home=None,
         session_id=None, conversation_id=None,
     ) -> tuple[str, str, str, str, str]:
-        """The replay identity; a live row whose identity reads no state is computed once per epoch (#2856).
+        """The replay identity; a row whose identity reads no state is computed once per epoch (#2856).
 
         Remembered only for a ReconcileMixin (ingest_classifier binds this function into an adapter that is not
-        one: it always computes) on a bound engine (no detached-store arguments), a live row (stored rows are
-        not remembered yet), no host-rewrite overlay, a plain dict, storage already open (a miss opens it as
-        before), a key that builds and an empty gate. The memo is dropped when the config object, the session,
-        the conversation, the Hermes home or the interpreter's integer-digit limit changes, and on overflow.
+        one: it always computes) on a bound engine (no detached-store arguments), a live or stored row, no
+        host-rewrite overlay, a plain dict, storage already open (a miss opens it as before), a key that builds
+        and an empty gate. The memo is dropped when the config object, the session, the conversation, the Hermes
+        home or the interpreter's integer-digit limit changes, and on overflow.
         Purity relies on the admitted path's helpers reading state only behind the gate's markers: a subclass or
         instance override of _generated_context_carrier_remainder or _survival_projection_source that reads
         state without a marker would need the memo bypassed."""
         uncached = ReconcileMixin._message_replay_identity_uncached
-        if (stored_row or with_host_rewrite or store is not None or hermes_home is not None
+        if (with_host_rewrite or store is not None or hermes_home is not None
                 or session_id is not None or conversation_id is not None or type(msg) is not dict
                 or not isinstance(self, ReconcileMixin) or not getattr(self, "_storage_ready", True)):
             return uncached(self, msg, stored_row=stored_row, with_host_rewrite=with_host_rewrite,
@@ -1358,31 +1405,46 @@ class ReconcileMixin:
         # the tool name (tool rows only). Not read on an admitted row: timestamp and message_uid (the survival
         # stamp check runs only on a projection mark), session_id and store_id (stored rows and persisted-output
         # proofs only), and ``name`` on other roles (a participant label, never part of the identity).
+        # A stored row (``stored_row`` is in the key) reads, beyond these: its session_id and the bound one, the
+        # Hermes home and the config, all only to restore ingest payload placeholders in the content and in every
+        # string of the calls, dict keys included; the restore is the identity unless a string carries
+        # _EXTERNALIZED_PLACEHOLDER_PREFIX, which the gate rejects (and json.loads of the content, a function of
+        # the content and the digit limit). Its OOB strip and persisted-output branch run only on markers the
+        # gate rejects, its carrier strip and projection lookup never run, and timestamp, store_id and
+        # conversation_id are not read. So the key holds a stored row's identity inputs by value: any write that
+        # changes them (content updated in place, a delete and re-insert under the same store id, rewritten
+        # calls) changes the key. Writes to state an identity reads (payload files, DAG nodes, host-rewrite
+        # overrides, out-of-band proofs, a pruned row's source) cannot change an admitted row's identity, because
+        # the gate rejects every row that reads them; config, session, home and digit-limit changes drop the memo.
         try:
-            fields = tuple(msg.get(name) for name in _REPLAY_IDENTITY_FIELDS)  # each field the key uses, read once
-            key, _frozen = _replay_identity_memo_key(fields, strip_carrier, allow_pruned_tool_alias)
+            names = _REPLAY_IDENTITY_STORED_FIELDS if stored_row else _REPLAY_IDENTITY_FIELDS
+            fields = tuple(msg.get(name) for name in names)  # each field the key uses, read once
+            key, _frozen = _replay_identity_memo_key(fields, strip_carrier, allow_pruned_tool_alias, stored_row)
             memo = getattr(self, "_replay_identity_memo", None)  # one plain instance attribute (no property)
             if memo is None or memo.epoch != epoch:
                 memo = self._replay_identity_memo = _ReplayIdentityMemo(epoch)
             hit = memo.entries.get(key)
         except Exception:
-            return uncached(self, msg, strip_carrier=strip_carrier, allow_pruned_tool_alias=allow_pruned_tool_alias)
-        if hit is not None:
+            return uncached(self, msg, stored_row=stored_row, strip_carrier=strip_carrier,
+                            allow_pruned_tool_alias=allow_pruned_tool_alias)
+        if hit is not None and _replay_identity_stack_headroom() > _REPLAY_IDENTITY_MEMO_MIN_HEADROOM:
             return hit
         if _replay_identity_memo_gate(key[3], key[4], _frozen):
             # Not admitted: the body may read keys the memo key does not hold (a projection's timestamp, a
-            # persisted marker's session id), so it computes on the ORIGINAL row, exactly as before.
-            return uncached(self, msg, strip_carrier=strip_carrier, allow_pruned_tool_alias=allow_pruned_tool_alias)
+            # persisted marker's session id), so it computes on the ORIGINAL row.
+            return uncached(self, msg, stored_row=stored_row, strip_carrier=strip_carrier,
+                            allow_pruned_tool_alias=allow_pruned_tool_alias)
         # A miss computes on a private copy of the fields read above (plain JSON, so the copy is exact) and
         # remembers it under the copy's own key: a row another thread changes after the read can never store one
         # version's identity under the other's key. Nothing on the admitted path reads the row's object identity,
         # and on an admitted row the body reads no other field. It is remembered only if the digit limit held.
         try:
             fields = copy.deepcopy(fields)
-            key, frozen_calls = _replay_identity_memo_key(fields, strip_carrier, allow_pruned_tool_alias)
+            key, frozen_calls = _replay_identity_memo_key(fields, strip_carrier, allow_pruned_tool_alias, stored_row)
         except Exception:
-            return uncached(self, msg, strip_carrier=strip_carrier, allow_pruned_tool_alias=allow_pruned_tool_alias)
-        result = uncached(self, dict(zip(_REPLAY_IDENTITY_FIELDS, fields)), strip_carrier=strip_carrier,
+            return uncached(self, msg, stored_row=stored_row, strip_carrier=strip_carrier,
+                            allow_pruned_tool_alias=allow_pruned_tool_alias)
+        result = uncached(self, dict(zip(names, fields)), stored_row=stored_row, strip_carrier=strip_carrier,
                           allow_pruned_tool_alias=allow_pruned_tool_alias)
         if sys.get_int_max_str_digits() == epoch[4] and not _replay_identity_memo_gate(key[3], key[4], frozen_calls):
             memo.remember(key, result, frozen_calls)
@@ -3237,6 +3299,7 @@ class ReconcileMixin:
 
     def _load_compression_carry_ranges(
         self, session_id: str | None = None, with_anchor: bool = True,
+        *, own_only: bool = False,
     ) -> list[tuple[str, int, int]]:
         """Load proof-backed parent ranges still visible in this segment, plus (#436 R7) the verified
         ancestors' rows this segment's ingest recognised as replays."""
@@ -3249,7 +3312,7 @@ class ReconcileMixin:
                     predecessors = self._rotation_predecessor_session_ids(self._session_id)
                     if predecessors and self._conversation_id not in predecessors:
                         proof = self._provisional_rebind_proof(predecessors)
-                        if proof:
+                        if proof and not own_only:
                             provisional = [
                                 (source, start, end) for source, start, end in proof.get("carry_ranges") or ()
                                 if source in predecessors
@@ -3469,7 +3532,9 @@ class ReconcileMixin:
         try:
             with self._ingest_evidence(), self._store.atomic(immediate=True):
                 payload = self._store.read_metadata_json(key)
-                if isinstance(payload, dict):
+                # A proof another conversation wrote is never rewritten here; one without the field is this segment's own.
+                owner = payload.get("conversation_id") if isinstance(payload, dict) else None
+                if isinstance(payload, dict) and (not owner or owner == (self._conversation_id or "")):
                     snapshot_key = self._replay_snapshot_metadata_key("host_occurrence_snapshot")
                     snapshot = self._store.read_metadata_json(snapshot_key)
                     digest = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
@@ -3638,7 +3703,7 @@ class ReconcileMixin:
                     break
         return fits
 
-    def _reconcile_empty_store_session(self, run: _StoreCursorRun) -> int:
+    def _reconcile_empty_store_session(self, run: _StoreCursorRun, *, uid_prefix=()) -> int:
         """Reconcile an empty session against its carry, proofs and placeholders."""
         messages = run.messages
         session_count = run.session_count
@@ -3710,9 +3775,24 @@ class ReconcileMixin:
                     effective_incoming=cursor,
                 )
                 return cursor
-        stale = self._load_compression_carry_ranges(with_anchor=False)
-        if stale:  # #519 R2: the re-stored copies are the child's only rows; publication owns them alone
-            self._rewrite_own_carry_ranges([], "empty child re-stores its list", [(a + 1, b) for _s, a, b in stale])
+        # A provisional proof can establish coverage without authorizing the empty child to rewrite it.
+        stale = self._load_compression_carry_ranges(with_anchor=False, own_only=True)
+        if stale:
+            if uid_prefix:
+                # The UID cursor wins over this fallback's zero. Keep the parent
+                # rows it skips and let #519 R2 re-store the unmatched suffix.
+                kept = self._coalesce_compression_carry_ranges(
+                    (row["session_id"], row["store_id"] - 1, row["store_id"])
+                    for row in uid_prefix
+                    if row is not None and any(
+                        row["session_id"] == source and start < row["store_id"] <= end
+                        for source, start, end in stale
+                    )
+                )
+                if kept != stale:
+                    self._rewrite_own_carry_ranges(kept, "empty child replays UID-bound carry", kept)
+            else:  # #519 R2: publication owns only the re-stored copies
+                self._rewrite_own_carry_ranges([], "empty child re-stores its list", [(a + 1, b) for _s, a, b in stale])
         return 0
 
     def _reconcile_unmatched_store_history(self, run: _StoreCursorRun) -> int:
@@ -4036,7 +4116,8 @@ class ReconcileMixin:
                     stored_tail_count=0, effective_incoming=provisional_cursor,
                 )
                 return provisional_cursor
-            cursor = self._reconcile_empty_store_session(run)
+            uid_prefix = [uid_matches[i] for i in range(uid_cursor)] if uid_cursor else ()
+            cursor = self._reconcile_empty_store_session(run, uid_prefix=uid_prefix)
             return self._record_uid_cursor(messages, uid_cursor, session_count, 0) if uid_cursor > cursor else cursor
 
         tail_limit = min(max(len(messages) * 4, 64), session_count)
@@ -4375,13 +4456,6 @@ class ReconcileMixin:
             logger.debug("LCM provisional rebind proof load failed", exc_info=True)
             return None
 
-    def _record_uid_cursor(self, messages, cursor, session_count, stored_tail_count):
-        self._record_ingest_reconciliation(
-            action="advanced cursor", reason="replayed UID-bound prefix", cursor=cursor,
-            incoming=len(messages), session_count=session_count, stored_tail_count=stored_tail_count,
-            effective_incoming=cursor)
-        return cursor
-
     @staticmethod
     def _missing_tool_name_matches(rows, index, call_id, name):
         """Resolve a nameless result from its own contiguous assistant/tool group."""
@@ -4423,6 +4497,13 @@ class ReconcileMixin:
                 return False
             resolved = True
         return resolved
+
+    def _record_uid_cursor(self, messages, cursor, session_count, stored_tail_count):
+        self._record_ingest_reconciliation(
+            action="advanced cursor", reason="replayed UID-bound prefix", cursor=cursor,
+            incoming=len(messages), session_count=session_count, stored_tail_count=stored_tail_count,
+            effective_incoming=cursor)
+        return cursor
 
     def _replayed_tool_segment_indexes_after_cursor(
         self,
@@ -4954,6 +5035,7 @@ class ReconcileMixin:
 
     def _get_store_id_map_for_messages(
         self, messages: List[Dict[str, Any]], occurrences=None, *, exclude_store_ids=frozenset(), uid_first=True,
+        head_in_order=False,
     ) -> dict[int, int]:
         """Map current raw message objects back to store_ids in stable order.
 
@@ -4969,8 +5051,12 @@ class ReconcileMixin:
         the compaction frontier. It is admitted only when exactly one active
         message has its durable identity, so content duplication cannot make the
         old row hijack another occurrence.
+
+        ``head_in_order`` (#3548): the text behind our own summary at the top stands before every later message, so
+        it does not take a stored row that lies behind one of theirs (a copy, or a head that was stored again).
         """
         candidates: list[Dict[str, Any]] = []
+        head = self._leading_carrier_index(messages) if head_in_order else None
         active_lineage_identities = self._active_folded_tail_identity_overrides(
             messages
         )
@@ -5020,13 +5106,18 @@ class ReconcileMixin:
             ordered = {}
             excluded = set(exclude_store_ids) | held.keys()
             fallback = [i for i in range(len(messages)) if i not in resolved]
+            in_order = {"head_in_order": True} if head_in_order else {}
             if fallback:
                 ordered = self._get_store_id_map_for_messages(
                     [messages[i] for i in fallback], [occurrences[i] for i in fallback] if occurrences else None,
                     exclude_store_ids=excluded.union(row["store_id"] for row in resolved.values()),
-                    uid_first=False)
-            return _UidStoreMap({**ordered, **uid_map}, lambda: self._get_store_id_map_for_messages(
-                messages, occurrences, exclude_store_ids=excluded, uid_first=False), held)
+                    uid_first=False, **in_order)
+            found = {**ordered, **uid_map}
+            late = found.get(id(messages[head])) if head is not None else None
+            if late is not None and any(found.get(id(m), late) < late for m in messages[head + 1:]):
+                del found[id(messages[head])]
+            return _UidStoreMap(found, lambda: self._get_store_id_map_for_messages(
+                messages, occurrences, exclude_store_ids=excluded, uid_first=False, **in_order), held)
         next_candidate_after = self._last_compacted_store_id
         while True:
             page = self._store.get_session_messages_after(
@@ -5315,8 +5406,17 @@ class ReconcileMixin:
                 active_surplus_skips[message_identity] = surplus - 1
                 continue
             match_idx = find_message_match_index(msg, store_idx)
+            if msg_idx == head and match_idx is not None and match_idx > store_idx and not (
+                    matched_remaining_message_ids(msg_idx + 1, store_idx, active_surplus_skips)
+                    <= matched_remaining_message_ids(msg_idx + 1, match_idx + 1, active_surplus_skips)):
+                continue
             if match_idx is not None:
                 ids_by_message_id[id(msg)] = candidates[match_idx]["store_id"]
                 store_idx = match_idx + 1
 
         return ids_by_message_id
+
+    def _leading_carrier_index(self, messages) -> Optional[int]:
+        """The place of the first message behind the system prompt when it is our own summary with a text behind it."""
+        head = next((i for i, m in enumerate(messages) if isinstance(m, dict) and m.get("role") != "system"), None)
+        return head if head is not None and self._generated_context_carrier_remainder(messages[head]) is not None else None

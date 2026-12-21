@@ -19,8 +19,7 @@ Start here:
 
 Reference map:
 
-- Configuration, activation, and installation (both installers): `references/configuration.md`
-- Contributing a change upstream: `references/upstream-contribution.md`
+- Configuration and activation: `references/configuration.md`
 - Free Voyage AI setup: [Free cloud embeddings](references/configuration.md#free-cloud-embeddings-voyage-ai)
 - Architecture and data ownership: `references/architecture.md`
 - Diagnostics and safe operator workflow: `references/diagnostics.md`
@@ -30,7 +29,9 @@ Reference map:
 
 Working rules:
 
-- Raw stored messages are authoritative; summaries are bounded recall cues.
+- Raw stored messages are authoritative; summaries are bounded recall cues. Compaction summarizes older turns; it does not by itself erase their original text.
+- A cover note records a stretch of unsummarised messages. Before answering from that stretch, page through the note with `lcm_expand` or search with `lcm_grep`.
+- Keep conversation recall apart from document indexing. A report saved to disk, an attachment path or a helper's summary does not show that the document's full text is stored or indexed; run the coverage checks below before saying it is.
 - Prefer newer source-backed evidence when it conflicts with an older summary.
 - Start with the narrowest useful scope and expand only when exact detail is needed.
 - Do not infer exact commands, paths, timestamps, values, counts, or causal chains from summaries alone.
@@ -38,10 +39,12 @@ Working rules:
 - Do not treat open-cardinality results as complete without product-verifiable enumeration or coverage.
 - Use `lcm_compile_evidence` when a historical answer needs several named facets, exact operands, conflict handling, or latest-state selection; treat its semantic proposal as untrusted until the product returns validated evidence.
 - Keep default-off entity, assertion, query-view, adaptive-retrieval, and destructive operator paths default-off unless the user explicitly asks to enable them.
-- A setting has three homes (env var, top-level `lcm:` in `config.yaml`, `compression.threshold`); a key in the wrong home is silently inert. `hermes config set lcm.<key>` warns that the key is unrecognized — that notice is expected for a plugin namespace, not a failure.
-- Read the effective value from `lcm_status`, not from `config.yaml`: the engine resolves its config once at construction, so an edit applies only after a restart.
-- Under `gateway.multiplex_profiles: true`, LCM-X reads the **launch** profile's config and database for every routed profile: it resolves the home from `os.environ["HERMES_HOME"]` (pinned at launch) instead of the per-turn override. Put LCM settings in the launch profile's `$HERMES_HOME/.env` — those are process-wide and do reach the plugin — and treat a per-profile `config.yaml` LCM key as inert. Confirm which profile is launch via `lcm_status.runtime_identity.hermes_home`; see `references/configuration.md`. **Upstream v0.28.1+ fixed this** (`_hermes_config_path()` now uses `get_hermes_home()`); on v0.26.0 and earlier the bug is live and the workaround above is required.
-- Tune one setting per restart: apply it, restart, then verify in `lcm_status` and check DB health before changing the next. A tuning sweep gates the work downstream of it, so finish it rather than batching several changes and guessing which one moved the result.
-- The summary model must be capable of producing structured output: a compaction that returns `stop_reason: summary_result_rejected` produces no leaf and no condensation, leaves a `no_progress` hold, and keeps `compression_count` at zero. Diagnose via `lcm_status.summary_route` (state, last_error_class, provider, model) and the auxiliary compression model in `config.yaml`. Fix the auxiliary model, not an LCM key.
-- With `auxiliary.compression.provider: auto`, Hermes may resolve the compression model onto a **fallback-provider** model (e.g. the second entry of `fallback_providers`) instead of the main model. If that model returns its output as reasoning tokens rather than content, LCM gets empty output, every compaction rejects, and `survival_fit` silently amputates live context (`dropped_rows`, `projected=False`) with no summaries to replace it. Pin `auxiliary.compression.provider` and `auxiliary.compression.model` explicitly to a model verified to return content in non-streaming mode; never rely on `auto` for the compression slot.
-- A model switch changes the window and the trigger together: `LCM_MODEL_THRESHOLDS` keys match substrings of the active route's name, and an unmatched route falls back to the global `lcm.context_threshold`. Switching from a 1M model (keyed at 0.40) to a 262k model (unkeyed, 0.75) drops the trigger by more than half. Read `lcm_status` after any model change.
+
+## Checking whether a report or document is covered
+
+1. Tell apart the file itself, the parts of it a tool returned into the conversation, and any helper's summary of it. Reading part of a file does not store the whole file. A helper agent's work can sit in its own session, so search across sessions before saying something is absent.
+2. Search a distinctive phrase from the document with `lcm_grep` (`mode="full_text"`), then open the hit with `lcm_expand`. A large tool output may be stored as a separate payload: to search its words, pass `content_scope="both"` (current session only). It reads the first 512,000 bytes of each payload as stored, so escaped characters such as newlines and quotes leave less of the text inside that window. Any `role`, `conversation_id`, `source` or time filter skips the payloads; when the result reports `externalized_results_omitted`, search again without those filters. Open another session's payload with `lcm_expand(externalized_ref=..., session_id=...)`. A hit on the file's path shows only that the path was mentioned.
+3. Full-text and semantic coverage differ. For `mode="semantic"` or `"hybrid"`, read the result's `coverage` and `degraded_to_fts` fields; `lcm_status` shows how far embeddings are behind. An empty semantic result does not show that the text is missing, even when it reports full coverage.
+4. LCM-X stores conversations, not a document library. `lcm_grep` narrows by session, conversation, role and message time (`time_from`, `time_to`); it has no document type, project or report tags, so do not promise filters by them.
+5. LCM-X does not index files on disk. To say whether a folder of documents is searchable, count the files themselves (by type and folder depth) and check whichever tool is meant to index them. Stored messages that mention a file do not mean its text is stored.
+6. State the boundary plainly: conversation memory finds what entered its store. Talking about a separate document-indexing tool does not authorize installing it, giving it private data, paying for embeddings or changing the memory setup.

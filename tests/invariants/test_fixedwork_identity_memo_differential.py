@@ -30,10 +30,7 @@ from pathlib import Path
 
 import pytest
 
-try:  # v0.30.1 line: main's paired-tree loader (tests/differential/paired.py) is not on this line
-    from tests.differential.paired import _load
-except ImportError:
-    _load = None
+from tests.differential.paired import _load
 
 BASE = os.environ.get("LCMX_FIXEDWORK_BASE_TREE")
 CANDIDATE = Path(__file__).resolve().parents[2]
@@ -55,8 +52,7 @@ PROJECTION_NAMES = re.compile(
     r"\[LCM survival fit: this [a-z_]+ message \(\d+ tokens\) is stored verbatim as store id (\d+);")
 SUMMARY_PART = re.compile(r"\[[A-Za-z0-9 -]+ Summary \(d(\d+), node (\d+)\)\]")
 
-pytestmark = pytest.mark.skipif(not BASE or _load is None,
-                                reason="LCMX_FIXEDWORK_BASE_TREE is not set, or the paired-tree loader is absent")
+pytestmark = pytest.mark.skipif(not BASE, reason="LCMX_FIXEDWORK_BASE_TREE is not set")
 
 
 def _summariser(prompt, max_tokens, model="", timeout=None, reasoning_effort=""):

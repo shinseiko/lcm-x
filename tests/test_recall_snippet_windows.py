@@ -84,6 +84,17 @@ def test_default_bytes_match_base():
     d.hydrate.assert_not_called()
 
 
+def test_session_floor_delivered_refreshed_during_envelope_fitting():
+    d = make_delivery(lengths=(2150,) * 25)
+    raw = d.invoke(snippet_window_hits=25, session_floor_info=dict(
+        requested=10, achieved=25, promoted=0, delivered=None))
+    result = json.loads(raw)
+    assert result['response_cap_truncated'] is True
+    assert len({hit['session_id'] for hit in result['hits']}) == 24
+    assert result['provenance']['session_floor']['delivered'] == 24
+    assert len(raw) <= tools._LCM_RECALL_RESPONSE_CHAR_CAP
+
+
 def test_first_five_windows_and_one_batch():
     d = make_delivery()
     before = [entry["hit"]["snippet"] for entry in d.entries]
@@ -306,6 +317,7 @@ def test_window_read_error_preserves_switch_off_items(ranked, monkeypatch, caplo
     assert "database is locked" not in caplog.text
 
 
+@pytest.mark.usefixtures("fixed_sqlite")  # no connection may open here, not even for a checkpoint (#1085)
 def test_expired_window_step_never_opens_database(ranked, monkeypatch):
     e, _ = ranked
     d = make_delivery()

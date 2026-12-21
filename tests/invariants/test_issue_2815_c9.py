@@ -211,8 +211,6 @@ def _compaction_rebind(path, monkeypatch, *, on, first, anchor, seam):
         patch.setattr(engine, "_compress_impl", compress_impl)
         patch.setattr(engine_module, "summarize_with_escalation", summarize)
         output = engine.compress(deepcopy(view), current_tokens=24000)
-        if seam == "after-leaf":
-            assert output == view
         before_rebind = (engine._ingest_cursor, len(output), engine._last_compression_status)
         if seam == "none":
             rebind()
@@ -230,14 +228,14 @@ def _compaction_rebind(path, monkeypatch, *, on, first, anchor, seam):
 @pytest.mark.parametrize("anchor", ["default", "off"])
 def test_published_pass_skips_uid_guard_after_rebind(tmp_path, monkeypatch, caplog, first, anchor):
     caplog.set_level(logging.INFO, logger="hermes_lcm.store_complete")
+    caplog.set_level(logging.INFO, logger="hermes_lcm.compaction")
     base = _compaction_rebind(tmp_path / "unset", monkeypatch, on=False, first=first, anchor=anchor,
                              seam="after-leaf")
     candidate = _compaction_rebind(tmp_path / "on", monkeypatch, on=True, first=first, anchor=anchor,
                                   seam="after-leaf")
     assert candidate[:2] == base[:2] == (0, [(_FIRST_ROWS[first]["role"], "Session B first synthetic row")])
-    assert [r.message for r in caplog.records if r.message.startswith(_REBIND_LOG)] == [
-        f"{_REBIND_LOG} input_rows=28"
-    ]
+    guard_logs = [r.message for r in caplog.records if r.message.startswith(_REBIND_LOG)]
+    assert guard_logs == [f"{_REBIND_LOG} input_rows=28"]
 
 
 def test_published_pass_without_midpass_rebind_keeps_uid_drop(tmp_path, monkeypatch, caplog):

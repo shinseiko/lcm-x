@@ -72,6 +72,24 @@ def extra_reader(d):
     return Mock(side_effect=read)
 
 
+@pytest.mark.parametrize('fit_boundary', [False, True])
+def test_session_floor_delivered_excludes_extras_inside_size_budget(fit_boundary):
+    d = make_delivery((80,) * 10)
+    options = dict(limit=9, extra_entries=1, read_extra_entries=extra_reader(d),
+                   session_floor_info=dict(requested=9, achieved=9, promoted=0, delivered=None))
+    full = d.invoke(**options)
+    assert len(json.loads(full)['hits']) == 10
+    cap = len(full) - 1 if fit_boundary else tools._LCM_RECALL_RESPONSE_CHAR_CAP
+    raw = d.invoke(**options, response_char_cap=cap)
+    result = json.loads(raw)
+    # Extras are not window hits, so the floor's delivered count ignores them.
+    delivered = len({hit['session_id'] for hit in result['hits'] if not hit.get('extra')})
+    assert len(raw) <= cap
+    assert len(result['hits']) == (9 if fit_boundary else 10)
+    assert delivered == 9
+    assert result['provenance']['session_floor']['delivered'] == 9
+
+
 @pytest.mark.parametrize("name", ["lme", "locomo", "pmv2"])
 def test_zero_golden(name):
     d, limit = shaped(name)
@@ -132,6 +150,7 @@ def test_window_uses_hit_span_and_not_alternate(length, span):
     )["content"]
 
 
+@pytest.mark.usefixtures("fixed_sqlite")  # no connection may open here, not even for a checkpoint (#1085)
 @pytest.mark.parametrize("missing", [False, True])
 def test_summary_and_missing_row_fallback_without_dag(recall_engine, missing, monkeypatch):
     d = make_delivery((80,) * 3)
@@ -409,10 +428,10 @@ def test_effective_cap_math(limit, cap, count):
         reader.assert_not_called()
 
 
-def test_recall_schema_matches_origin_main():
+def test_recall_schema_matches_pinned_bytes():
     encoded = json.dumps(schemas.LCM_RECALL, sort_keys=True)
-    # Captured by executing the unchanged origin/main:schemas.py module.
-    assert hashlib.sha256(encoded.encode()).hexdigest() == "2489582d63ae6365e7814027170a946f02f72d2485bcc38584ad442a00cf6013"
+    # Pin the public schema with the explicit time bounds from #3279 and their event-time descriptions.
+    assert hashlib.sha256(encoded.encode()).hexdigest() == "d0977b16d4516d88bf737f29ee291c4bddcf90de6cb3e971e8a21bef6abd0714"
     assert '"extra_entries"' not in encoded
     assert '"recall_extra_entries"' not in encoded
 

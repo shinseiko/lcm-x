@@ -7,7 +7,7 @@ from copy import deepcopy
 
 import pytest
 
-from hermes_lcm import engine as engine_module, host_uid_emit
+from hermes_lcm import host_uid_emit
 from hermes_lcm.tokens import count_messages_tokens
 from tests.behaviour.test_ingest_trace import reopen
 from tests.harness import pin_char_counter
@@ -40,7 +40,7 @@ def split_head_stub_exit(request, uid_mode, make_engine, summaries, monkeypatch,
     model_only = request.param == "model-only"
     engine = exit_engine(make_engine, threshold_full_sweep_enabled=False, l3_truncate_tokens=1,
                          fresh_tail_count=4 if model_only else 2)
-    assert engine._uid_recognition_enabled() == (uid_mode == "on")
+    assert host_uid_emit.identity_emit_enabled() == (uid_mode == "on")
     flush = _host_flush()
 
     def stamp(rows):
@@ -53,7 +53,6 @@ def split_head_stub_exit(request, uid_mode, make_engine, summaries, monkeypatch,
     head_index = int(bool(request.param))
     initial = text_view()
     if model_only:
-        monkeypatch.setattr(engine_module, "_model_only_display_metadata_key", lambda: "model_only")
         initial[-4:-2] = tool_pair("seed-tool", "seed tool result")
     first = run(engine, stamp(initial if request.param else initial[1:]), caplog)
     assert stop_line(caplog).group(2) == "1"

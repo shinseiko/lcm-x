@@ -63,7 +63,9 @@ def _rows(engine) -> list[dict]:
 
 
 def _hidden_backlog(engine, *, system=False, list_users=False, big_newest=0, stamped_replies=False) -> list[dict]:
-    """Every turn stored; the host list no longer shows the oldest 48 turns (a hidden backlog)."""
+    """Every turn stored; the host list no longer shows the oldest 48 turns (a hidden backlog). One summary of the usual
+    size leaves the list above its limit, which these tests need; a larger one (#3081) would not."""
+    engine._larger_hidden_leaf_tokens = lambda budget: 0
     head = [{"role": "system", "content": "system prompt"}] if system else []
     turns = [r for i in range(108) for r in _turn(f"T{i:03d}", 10.0 * i, list_users, stamped_replies)]
     if big_newest:
@@ -425,6 +427,7 @@ def test_r3_f5_a_real_row_quoting_a_summary_phrase_is_not_protected(tmp_path, ho
     recognised by provenance (scaffold or verified carrier), never by the phrase; the phrase row is an
     ordinary turn: it and its reply stay together, and no kept request loses its reply."""
     engine = _engine(tmp_path)
+    monkeypatch.setattr(engine, "_larger_hidden_leaf_tokens", lambda budget: 0)  # as in _hidden_backlog
     try:
         head = [{"role": "system", "content": "system prompt"}] if system else []
         turns = [r for i in range(108) for r in _turn(f"T{i:03d}", 10.0 * i)]
@@ -481,6 +484,8 @@ def test_r3_split_carrier_without_a_carrier_shape_matches_assembly(tmp_path, hos
         assert engine._generated_context_carrier_remainder(carrier) == rows[0]["content"]
         active = [carrier, *rows[1:]]
         expected = [{"role": "user", "content": summary}, *rows[2:]]
+        if case == "list-content-next":  # the host keeps it apart from the list row, so it is model-only (#3586)
+            expected[0]["display_metadata"] = {"model_only": True}
         engine._ingest_cursor, engine._ingest_cursor_needs_reconcile = len(active), False
         result = engine._survival_fit(active, list(active), 0, "test",
                                       request_cap=engine._survival_measure(expected))

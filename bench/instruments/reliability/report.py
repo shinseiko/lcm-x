@@ -18,6 +18,10 @@ BOUNDARY_R2 = ("Claim class: advisory / code_green_local. Transport {t}: real ho
 VERDICTS = ("PASS", "FAIL", "INCONCLUSIVE", "ERROR", "UNSUPPORTED")
 
 
+def edges(text: str, head: int = 200, tail: int = 400) -> str:
+    return text if len(text) <= head + tail else text[:head] + " ... " + text[-tail:]
+
+
 def cell_word(r: dict) -> str:
     if r["verdict"] == "FAIL":
         return "FAIL " + "/".join(sorted(r.get("failed_bars", {})))
@@ -77,6 +81,8 @@ def issue_status(rows: list[dict], capability: str, bars: tuple) -> tuple[str, s
     if not live:
         why = "; ".join(sorted({str(r.get("reason"))[:90] for r in rows})) if rows else capability
         return f"NOT COVERED ({why or 'no targeting cell'})", ""
+    if not bars:  # an issue kept without bars has nothing a live cell could pass (#3586)
+        return "no bars declared" + (" (some ERROR/UNSUPPORTED)" if len(live) < len(rows) else ""), ""
     unapplied = [b for b in bars if not any(b in (r.get("applicable_bars") or ()) for r in live)]
     if unapplied:  # a bar no targeting cell evaluated is not a pass
         return f"NOT COVERED on {'/'.join(unapplied)} (no targeting cell applies it)", ""
@@ -100,6 +106,8 @@ def write(out: Path, results: list[dict], wall: float, lcm_env: dict | None = No
     transports = sorted({r["transport"] for r in results if r.get("transport")})
     boundary = BOUNDARY_R2.format(t="/".join(transports)) if transports else BOUNDARY
     lines = ["# Reliability matrix", "", boundary, "", env, f"Wall clock: {wall:.0f} s for {len(results)} cells.", ""]
+    if retries := sum(r.get("host_start_retries", 0) for r in results):
+        lines += [f"Retried host starts: {retries}.", ""]
     for ref, sha in refs:
         rs = [r for r in results if r["plugin_ref"] == ref and r["plugin_sha"][:12] == sha]
         by = {(r["cell"], r["host"]): r for r in rs}
@@ -122,7 +130,7 @@ def write(out: Path, results: list[dict], wall: float, lcm_env: dict | None = No
             elif r["verdict"] == "INCONCLUSIVE":
                 lines.append(f"- INCONCLUSIVE `{r['cell']}` on {r['host']}: {json.dumps(r['inconclusive_bars'])[:300]}")
             elif r["verdict"] in ("ERROR", "UNSUPPORTED"):
-                lines.append(f"- {r['verdict']} `{r['cell']}` on {r['host']}: {str(r.get('reason'))[:300]}")
+                lines.append(f"- {r['verdict']} `{r['cell']}` on {r['host']}: {edges(str(r.get('reason')))}")
         lines += ["", "### PASS with host-parity licences", ""]
         lines += [f"- `{r['cell']}` on {r['host']}: " + "B2 {} / B1 {} rows licensed".format(*licensed(r))
                   for r in sorted(rs, key=lambda r: (r["cell"], r["host"])) if r["verdict"] == "PASS" and any(licensed(r))] or ["- none"]

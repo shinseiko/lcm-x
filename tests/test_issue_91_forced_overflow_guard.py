@@ -1,7 +1,7 @@
 """#91: forced-overflow recovery must never return an empty transcript.
 
 Construction mirrors
-tests/test_lcm_engine.py::test_overflow_recovery_fallback_removes_orphan_tool_result.
+tests/test_lcm_engine_assembly.py::TestAssemblyToolPairGuardrail::test_overflow_recovery_fallback_removes_orphan_tool_result.
 The path needs a non-default assembly cap (LCM_MAX_ASSEMBLY_TOKENS or
 LCM_RESERVE_TOKENS_FLOOR); the tests pass it as ``assembly_cap_override``.
 """
@@ -85,7 +85,8 @@ def test_newest_non_tool_row_that_fits_is_chosen_over_older_head(engine):
 
     final = _recover(engine, tail)
 
-    assert final == [{"role": "user", "content": OBJECTIVE}, tail[2]]
+    # #3586: the generated objective row carries the model-only mark.
+    assert final == [{"role": "user", "content": OBJECTIVE, "display_metadata": {"model_only": True}}, tail[2]]
     assert_provider_shape(final)
     assert engine._last_compression_status == "overflow_recovery"
     assert engine._ingest_cursor == len(final)

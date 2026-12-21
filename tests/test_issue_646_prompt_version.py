@@ -19,7 +19,7 @@ from hermes_lcm.escalation import (
     _build_l1_prompt,
     _build_l2_prompt,
     _summary_contract_messages,
-    _unwrap_summary_contract,
+    _check_summary_contract,
     summarize_with_escalation,
 )
 from hermes_lcm.rollup_builder import _summary_controls
@@ -153,7 +153,7 @@ def test_v2_envelope_round_trip():
         "Expand for details about: the deploy steps",
     ])
     reply = f'<lcm-summary nonce="{nonce}">\n{body}\n</lcm-summary>'
-    assert _unwrap_summary_contract(reply, nonce, 3 * 2000) == body
+    assert _check_summary_contract(reply, nonce, 3 * 2000)[0] == body
 
 
 # -- T4: ceilings ----------------------------------------------------------------------------------------
@@ -197,7 +197,7 @@ def test_config_env_2_selects_version_2(tmp_path, monkeypatch):
     assert config.config_sources["summary_prompt_version"] == "env:LCM_SUMMARY_PROMPT_VERSION"
 
 
-@pytest.mark.parametrize("raw", ["3", "abc"])
+@pytest.mark.parametrize("raw", ["6", "abc"])
 def test_config_unsupported_value_falls_back_to_1_with_a_warning(tmp_path, monkeypatch, raw):
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("LCM_SUMMARY_PROMPT_VERSION", raw)

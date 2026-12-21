@@ -45,6 +45,8 @@ MEMORY_MIGRATION_FILES = {
 # the two opt-in modules below, which store turn rows when turned on.
 # Default model-facing tool schemas count as context; persistence plumbing alone
 # does not qualify, but row-content policy and compaction commit ownership do.
+# tests/test_differential_relevance.py requires every static engine import
+# in this list or NON_TURN_PATH_FILES with a written exclusion reason.
 TURN_PATH_FILES = {
     "host_row_recovery.py",  # Off by default; when on, recovery stores turn content under its original session/conversation.
     "unended_catchup.py",  # Off by default; when on, the #2042 catch-up stores failed-turn sessions' content under their own ids.
@@ -57,7 +59,8 @@ TURN_PATH_FILES = {
     "host_rewrite.py", "host_uid.py", "host_uid_emit.py", "identity_anchor.py", "ingest_protection.py",
     "leaf_prep.py", "lifecycle_state.py", "message_analysis.py", "message_content.py", "placeholder_ledger.py",
     "prefix_matching.py", "reconcile.py", "sanitize.py", "sender_capture.py", "store_complete.py",
-    "summary_attempt.py", "summary_input_clip.py", "summary_outcome.py", "summary_prefix.py", "survival_codec.py",
+    "summary_attempt.py", "summary_input_clip.py", "summary_outcome.py", "summary_prefix.py",
+    "summary_stamps.py", "survival_codec.py",
     "survival_fit.py", "tokens.py", "tool_pairs.py",
     "config.py",  # Defaults and loaders set fresh-tail cuts, filters and summary requests.
     "db_bootstrap.py",  # Conversation-range selection shapes compaction inputs and ownership.
@@ -74,6 +77,8 @@ TURN_PATH_FILES = {
     "session_patterns.py",  # Session matches choose LCM management versus host fallback.
     "sqlite_util.py",  # Owns the transaction/retry that commits a leaf and its frontier.
     "store.py",  # Ingest protection and row normalization decide what a turn stores.
+    "store_owner.py",  # The profile guard decides whether a turn can bind the store.
+    "stuck_window.py",  # A user-armed reset changes leaf selection for one pass.
     "tool_registry.py",  # Selects model-facing schemas exposed on the default turn.
     "reset_state.py",  # resets the ingest cursor and compaction progress on rotation
     "frontier_state.py",  # Holds the ingest cursor and compaction frontier each turn reads and writes.
@@ -99,11 +104,20 @@ NON_TURN_PATH_FILES = {
     "claude_code_audit.py",  # Claude Code capture audit; reads a capture store only, never on the turn path.
     "claude_code_capture.py",  # Claude Code transcript projection; not imported by the Hermes turn path.
     "claude_code_store.py",  # Claude Code capture writer, only for stores it creates and stamps.
+    "cloud_delta.py",  # Cloud capture page-delta codec; called only by the cloud upload and restore code, never loaded by Hermes or the capture worker.
+    "cloud_guard.py",  # Cloud publication guard and retention; isolated CLI only, never the Hermes turn path.
+    "cloud_copy.py",  # Cloud capture snapshot and upload; run only by scripts/lcm_x_cloud.py, never loaded by Hermes or the capture worker.
+    "cloud_reader.py",  # Cloud capture recall merger; a separate process started through reader-override.json, never loaded by Hermes.
+    "cloud_restore.py",  # Cloud restore in a separate process; never loaded by Hermes or the capture worker.
+    "cloud_s3.py",  # Cloud S3 transport; called only by cloud copy/guard, never the Hermes turn path.
+    "cloud_view.py",  # Isolated replica-view builder; never loaded by Hermes or the capture worker.
     "command.py",  # Explicit commands or default-off embedding backfill.
     "command_auth.py",  # Explicit slash-command authorization only.
     "command_doctor.py",  # Read-only /lcm doctor text diagnostics only.
     "command_router.py",  # Explicit slash-command grammar only.
     "command_status.py",  # Operator status rendering only.
+    "command_map.py",  # Memory-only operator diagnostics for the explicit /lcm map command.
+    "doctor_dedupe.py",  # Explicit /lcm doctor dedupe command only; no ingest, assembly or compaction path.
     "cpu_capacity.py",  # Explicit recall/doctor policy; no ingest or context shaping.
     "embedding_maintenance.py",  # Default-off embedding maintenance.
     "embedding_provider.py",  # Default-off embedding provider path.
@@ -114,15 +128,14 @@ NON_TURN_PATH_FILES = {
     "expand_tools.py",  # Explicit lcm_describe/lcm_expand tool handlers only.
     "expansion_evidence.py",  # Explicit expansion context/provenance only.
     "guidance.py",  # Exported policy loader unused by default prompt.
-    "host_evidence.py",  # Unwired opt-in host evidence helper.
     "inactive_record.py",  # Inactive-plugin diagnostic receipts only.
     "inspect_tools.py",  # Explicit lcm_inspect tool handler; read-only metadata.
     "level3_repair.py",  # Explicit repair or read-only doctor scan.
     "maintenance.py",  # Explicit backup, repair or rotation only.
     "mcp_reader.py",  # Separate read-only `lcm-x mcp` process; never loaded by Hermes.
     "memory_tools.py",  # Default-off, read-only entity cards.
+    "message_copy.py",  # Doctor dedupe marking and the default-off search copy filter; no ingest, assembly or compaction path.
     "occurrence_time.py",  # Retrieval metadata; never durable turn occurrence.
-    "preanswer_evidence.py",  # Unwired opt-in pre-answer helper.
     "presets.py",  # Status/dry-run suggestions; no live config mutation.
     "query_view_store.py",  # Default-off query views; optional-schema verification.
     "readonly_store.py",  # Read-only store views for the `lcm-x mcp` reader only.
@@ -130,7 +143,9 @@ NON_TURN_PATH_FILES = {
     "recall_delivery.py",  # Explicit recall; proactive assembly defaults off.
     "recall_session.py",  # Default-off session delivery for explicit recall only.
     "recent.py",  # Explicit recent-history tool response only.
+    "day_sources.py",  # Read-only source selection for the explicit recent-history tool.
     "requirements_compiler.py",  # Default-off pre-answer compilation.
+    "retention.py",  # Read-only /lcm doctor retention archive operator preview only.
     "retrieval_context.py",  # Retrieval-reader connection bindings only.
     "retrieval_core.py",  # Explicit retrieval; proactive assembly defaults off.
     "runtime_identity.py",  # Status/doctor provenance fields only.

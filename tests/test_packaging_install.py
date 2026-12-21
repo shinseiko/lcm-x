@@ -650,7 +650,7 @@ def test_plugin_entrypoint_registers_lcm_context_engine(_isolate_plugin_registra
     identity = engine.get_status()["runtime_identity"]
     repo_root = Path(__file__).resolve().parent.parent
     assert identity["plugin_name"] == "hermes-lcm-x"
-    assert identity["plugin_version"] == "0.31.0"
+    assert identity["plugin_version"] == "0.30.0"
     assert Path(identity["plugin_path"]) == repo_root
     assert identity["database_path_source"] == "hermes_home"
     assert Path(identity["database_path"]) == _isolate_plugin_registration_storage / "lcm.db"
@@ -2018,18 +2018,28 @@ def test_post_llm_hook_registers_through_ctx_register_hook(monkeypatch, tmp_path
 
     ctx = _CtxWithHooks()
     module.register(ctx)
+    gate_ctx = None
     try:
         assert len(ctx.hooks.get("post_llm_call", [])) == 1
         assert manager._hooks == {}
+        # The turn-start defer gate adds post_api_request; the manifest declares every hook the plugin
+        # can register, not only the default set (the catalog review, #3407).
+        monkeypatch.setenv("LCM_TURN_START_DEFER_CEILING", "0.70")
+        gate_ctx = _CtxWithHooks()
+        module.register(gate_ctx)
+        assert "post_api_request" not in ctx.hooks
+        assert len(gate_ctx.hooks.get("post_api_request", [])) == 1
         manifest = (Path(__file__).resolve().parent.parent / "plugin.yaml").read_text(encoding="utf-8")
         declared = set(
             line.strip()[2:]
             for line in manifest.split("provides_hooks:", 1)[1].splitlines()
             if line.strip().startswith("- ")
         )
-        assert declared == set(ctx.hooks)
+        assert declared == set(ctx.hooks) | set(gate_ctx.hooks)
     finally:
         ctx.engine.shutdown()
+        if gate_ctx is not None and gate_ctx.engine is not None:
+            gate_ctx.engine.shutdown()
 
 
 @pytest.mark.parametrize("plugin_dir", ["hermes-lcm", "hermes-lcm-x"])

@@ -10,6 +10,8 @@ import sqlite3
 import threading
 import logging
 
+from .db_bootstrap import writer_connection
+
 
 @dataclass(frozen=True)
 class ConnectionPolicy:
@@ -32,7 +34,9 @@ class ConnectionPolicy:
 
 def open_connection(policy: ConnectionPolicy) -> sqlite3.Connection:
     """Run exactly the supplied recipe, preserving caller-owned error cleanup."""
-    conn = sqlite3.connect(policy.database, **dict(policy.connect_kwargs))
+    kwargs = dict(policy.connect_kwargs)
+    read_only = kwargs.get("uri") and "mode=ro" in policy.database
+    conn = (sqlite3.connect if read_only else writer_connection)(policy.database, **kwargs)
     # Some stores publish the handle (and create their lock) before setup.
     # Those operations were outside their setup exception handler as well.
     if policy.on_open is not None:
@@ -68,11 +72,21 @@ class TransactionOwner:
         return any(owner.owns(conn) and owner._owner_thread == threading.get_ident()
                    for owner in cls._active_owners.get())
 
+    @classmethod
+    def ingest_state_for(cls, conn):
+        """The foreground attempt in this thread, including its unbegun owner."""
+        return next((owner.ingest_state for owner in cls._active_owners.get()
+                     if owner.owns(conn) and owner._owner_thread == threading.get_ident()), None)
+
     def __init__(self, lock: AbstractContextManager[object]) -> None:
         self._lock = lock
         self._active_connection: sqlite3.Connection | None = None
         self._owner_thread: int | None = None
         self.rollback_failures = 0
+        self.callback_failures = 0
+        self.on_commit: list[Callable[[], None]] = []
+        self.on_rollback: list[Callable[[], None]] = []
+        self.ingest_state = None
 
     def owns(self, conn: sqlite3.Connection) -> bool:
         """Whether an enclosing atomic scope owns this connection, even before a write."""
@@ -82,12 +96,19 @@ class TransactionOwner:
         """Flush standalone helper writes; an enclosing atomic block flushes itself."""
         if self._active_connection is None or self._active_connection is not conn:
             conn.commit()
+        elif self.ingest_state is not None:
+            self.ingest_state.sync()
 
     @contextmanager
     def atomic(self, conn: sqlite3.Connection, *, immediate: bool = False) -> Iterator[None]:
         with self._lock:
             if self._active_connection is conn:
-                if immediate and not conn.in_transaction:
+                state = self.ingest_state
+                if state is not None:
+                    state.sync()
+                if state is not None and state.phase == "prelock":
+                    state.acquire()
+                elif immediate and not conn.in_transaction:
                     # An empty enclosing scope has not reserved the database yet; reserve it here so a nested
                     # read-before-write keeps BEGIN IMMEDIATE semantics. The enclosing owner still commits.
                     conn.execute("BEGIN IMMEDIATE")
@@ -98,12 +119,16 @@ class TransactionOwner:
             self._active_connection = conn
             self._owner_thread = threading.get_ident()
             token = self._active_owners.set((*self._active_owners.get(), self))
+            self.on_commit, self.on_rollback = [], []
+            committed = rolled_back = False
             try:
                 yield
                 conn.commit()
+                committed = True
             except BaseException as exc:
                 try:
                     conn.rollback()
+                    rolled_back = True
                 except Exception:
                     self.rollback_failures += 1
                     logging.getLogger(__name__).warning("SQLite rollback failed; preserving original exception", exc_info=True)
@@ -115,3 +140,11 @@ class TransactionOwner:
                     self._active_owners.reset(token)
                 except ValueError:
                     pass
+                callbacks = self.on_commit if committed else self.on_rollback if rolled_back else ()
+                self.on_commit, self.on_rollback = [], []
+                for callback in callbacks:
+                    try:
+                        callback()
+                    except Exception:
+                        self.callback_failures += 1
+                        logging.getLogger(__name__).warning("SQLite completion callback failed", exc_info=True)

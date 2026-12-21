@@ -87,22 +87,24 @@ def dated_delivery():
 def cut_kwargs(d, mode, order):
     return dict(limit=8, snippet_chars=1300, delivery_order=order, **options(d, mode))
 
+@pytest.mark.parametrize("guidance", [False, True])
 @pytest.mark.parametrize("order", ["score", "time"])
 @pytest.mark.parametrize("mode", MODES)
-def test_fitting_responses_match_main_bytes(order, mode):
+def test_fitting_responses_match_main_bytes(guidance, order, mode):
     d = make_delivery((1300,) * 6)
-    raw = d.invoke(limit=4, delivery_order=order, **options(d, mode))
-    assert raw == json.loads(GOLDEN.read_text())[f"False-{order}-{mode}"]
+    raw = d.invoke(limit=4, guidance_v2=guidance, delivery_order=order, **options(d, mode))
+    assert raw == json.loads(GOLDEN.read_text())[f"{guidance}-{order}-{mode}"]
     assert "query_truncated" not in json.loads(raw)
 
 
+@pytest.mark.parametrize("guidance", [False, True])
 @pytest.mark.parametrize("order", ["score", "time"])
 @pytest.mark.parametrize("mode", MODES)
-def test_fitting_5000_character_query_matches_main_bytes(order, mode):
+def test_fitting_5000_character_query_matches_main_bytes(guidance, order, mode):
     d = make_delivery((1300,) * 6)
-    expected = json.loads(json.loads(GOLDEN.read_text())[f"False-{order}-{mode}"])
+    expected = json.loads(json.loads(GOLDEN.read_text())[f"{guidance}-{order}-{mode}"])
     expected["query"] = "q" * 5000
-    raw = d.invoke(query=expected["query"], limit=4,
+    raw = d.invoke(query=expected["query"], limit=4, guidance_v2=guidance,
                    delivery_order=order, **options(d, mode))
     assert len(raw) < 64_000
     assert raw == json.dumps(expected)
@@ -282,7 +284,8 @@ def test_optional_event_time_marker_never_evicts_a_hit(reason):
 
 def test_fitting_refreshes_provenance_to_a_fixed_point():
     d = make_delivery((1300,) * 12)
-    kwargs = dict(adjacent_reply=[dict(source_store_id=1, store_id=12)],
+    kwargs = dict(session_floor_info=dict(requested=12, achieved=12, promoted=0, delivered=None),
+                  adjacent_reply=[dict(source_store_id=1, store_id=12)],
                   fts_anchor_info=dict(fired=True, position=12, delivered=None),
                   arm_order=["chunk", "fts"], arm_weights=[1.0, 1.0],
                   arm_hits={"fts": [d.entries[-1]["hit"]]})
@@ -291,6 +294,7 @@ def test_fitting_refreshes_provenance_to_a_fixed_point():
     result = json.loads(raw)
     assert len(raw) <= len(baseline) - 1
     assert result["total_results"] == len(result["hits"]) == 11
+    assert result["provenance"]["session_floor"]["delivered"] == 11
     assert result["provenance"]["fts_anchor"]["delivered"] is False
     assert "adjacent_reply" not in result["provenance"]
     assert result["response_cap_truncated"] is True

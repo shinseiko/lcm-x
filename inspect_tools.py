@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from typing import Any, Dict, TYPE_CHECKING
 
 from .externalize import extract_externalized_refs
+from .rollup_periods import RollupCalendar, stored_rollup_zone
 from .session_patterns import build_session_match_keys, compile_session_pattern
 
 if TYPE_CHECKING:
@@ -294,8 +295,6 @@ def _temporal_rollups_status(engine: "LCMEngine") -> dict[str, Any]:
             for kind in _TEMPORAL_ROLLUP_PERIOD_KINDS
         },
         "oldest_stale_age_seconds": None,
-        "last_build_cursors": {kind: None for kind in _TEMPORAL_ROLLUP_PERIOD_KINDS},
-        "last_built_at": {kind: None for kind in _TEMPORAL_ROLLUP_PERIOD_KINDS},
         "last_error": None,
     }
     # Disabled deployments deliberately avoid even the metadata reads. This
@@ -307,6 +306,13 @@ def _temporal_rollups_status(engine: "LCMEngine") -> dict[str, Any]:
     if conn is None:
         return payload
     try:
+        # A store whose local days were never on has no note and keeps its status shape.
+        noted = stored_rollup_zone(conn)
+        calendar = RollupCalendar.from_config(engine._config)
+        if noted is not None or calendar.enabled:
+            payload["time_zone"] = noted or "UTC"
+            if (noted or "UTC") != calendar.name:
+                payload["time_zone_configured"] = calendar.name
         rows = conn.execute(
             """
             SELECT period_kind, status, COUNT(*)
@@ -337,25 +343,13 @@ def _temporal_rollups_status(engine: "LCMEngine") -> dict[str, Any]:
             stale_start = datetime.combine(
                 datetime.fromisoformat(str(oldest_stale[0])).date(),
                 datetime.min.time(),
-                tzinfo=timezone.utc,
+                tzinfo=RollupCalendar(noted or "UTC").zone,
             )
             payload["oldest_stale_age_seconds"] = max(
                 0, int((datetime.now(timezone.utc) - stale_start).total_seconds())
             )
 
-        cursor_rows = conn.execute(
-            """
-            SELECT period_kind, last_build_cursor, last_built_at
-            FROM lcm_rollup_state
-            WHERE period_kind IN ('day', 'week', 'month') AND scope = ?
-            """,
-            (scope,),
-        ).fetchall()
-        for period_kind, cursor, built_at in cursor_rows:
-            kind_key = str(period_kind)
-            if kind_key in payload["last_build_cursors"]:
-                payload["last_build_cursors"][kind_key] = cursor
-                payload["last_built_at"][kind_key] = built_at
+        from .rollup_builder import ROLLUP_ERROR_HEADER_MAX_CHARS, rollup_error_detail
 
         error_row = conn.execute(
             """
@@ -365,10 +359,12 @@ def _temporal_rollups_status(engine: "LCMEngine") -> dict[str, Any]:
             ORDER BY rollup_id DESC
             LIMIT 1
             """,
-            (_tools._OPERATOR_TEXT_FIELD_MAX_CHARS + 1, scope),
+            (_tools._OPERATOR_TEXT_FIELD_MAX_CHARS + 1 + ROLLUP_ERROR_HEADER_MAX_CHARS, scope),
         ).fetchone()
-        if error_row:
-            last_error, was_truncated = _bounded_operator_field(error_row[0])
+
+        error = rollup_error_detail(error_row[0]) if error_row else ""
+        if error:
+            last_error, was_truncated = _bounded_operator_field(error)
             payload["last_error"] = last_error
             if was_truncated:
                 payload.setdefault("truncated_fields", []).append("last_error")

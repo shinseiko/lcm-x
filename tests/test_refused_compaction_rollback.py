@@ -9,7 +9,7 @@ import pytest
 import hermes_lcm.engine as lcm_engine_module
 from hermes_lcm import host_uid_emit, ingest_ledger
 from hermes_lcm.engine import LCMEngine
-from tests.test_compression_boundary import _config, _stub_summarizer, _turn
+from tests.test_compression_boundary import _config, _drain_session_end_maintenance, _stub_summarizer, _turn
 from tests.test_issue_1116_stub_first_exit_commit_proof import (
     committed_session,
     grow_over_threshold,
@@ -24,12 +24,6 @@ from tests.test_issue_1286_cleanup_rewrite_proof import (
     _stub_summarizer as _rekey_summarizer,
     _turns,
 )
-
-
-def _drain_session_end_maintenance(engine):
-    # Private maintenance connections can contend with session end's short busy timeout.
-    assert engine.drain_rollup_maintenance(timeout=10)
-    assert engine.drain_embedding_maintenance(timeout=10)
 
 
 @pytest.fixture

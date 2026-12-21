@@ -5,6 +5,7 @@
 ## Linked work and change class
 
 - Accepted issue: Closes/Refs # (required for bugs, features, design changes, and concrete follow-ups; use N/A only for other change classes)
+  - `Closes` only when this PR alone meets the issue's acceptance and the issue is not a tracker. A PR into `main` uses `Refs` when the issue also needs a release line or a GA that has not shipped, and a PR into a `release/*` branch does not close its issue on merge; the release closeout closes both.
 - Combined scope: authorized by the linked issue / N/A
 - Change class: bug fix / feature / design / docs / test / maintenance
 - Base SHA:
@@ -48,7 +49,7 @@
 - [ ] Feature/design issue is maintainer-accepted and its acceptance criteria are covered.
 - [ ] Default validation:
   - [ ] `ruff check .`
-  - [ ] `pytest tests/test_lcm_core.py tests/test_lcm_engine.py tests/test_packaging_install.py -q`
+  - [ ] `pytest tests/test_lcm_core.py tests/test_lcm_engine*.py tests/test_packaging_install.py -q`
   - [ ] `pytest -q`
   - [ ] `bash -lc 'ulimit -n 1024 && python -m pytest tests/ -q'`
   - [ ] `python -m compileall -q .`

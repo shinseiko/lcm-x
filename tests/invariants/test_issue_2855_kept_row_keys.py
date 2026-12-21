@@ -296,64 +296,6 @@ def test_host_held_stub_is_skipped_by_key_refresh(open_engine):
     assert returned is host
 
 
-# Hotfix-tree port cells (port 4). The restamp and boundary cases vary the UID setting.
-
-def test_base_difference_api_text_added_after_first_ingest_survives_committed_pass(open_engine, uid_mode):
-    # Before the port the cached copy from the first ingest came back, without the host's later API text.
-    history = _history()
-    for i, row in enumerate(history, 1):
-        _stamp(row, i)
-    kept = history[-2]
-    assert kept["role"] == "user"
-    api_text = kept.pop("api_content")
-    with open_engine() as engine:
-        engine.ingest(history)
-        kept["api_content"] = api_text
-        result = _call(engine, history, leaves=1)
-
-    output, = [row for source, row in _kept_rows(history, result) if source is kept]
-    assert output.get("api_content") == api_text
-
-
-@pytest.mark.parametrize("adopt", [False, True], ids=["replay", "adopt"])
-@pytest.mark.parametrize("stamp_at_ingest", [False, True], ids=["late-restamp", "stable-first-stamp"])
-def test_base_difference_restamp_stored_rows_by_uid_mode(open_engine, uid_mode, adopt, stamp_at_ingest):
-    # The tree before the port stores 18 rows here too, in every mode.
-    test_timestamp_replay_stored_rows_match_main(open_engine, adopt, stamp_at_ingest)
-
-
-def test_base_difference_restamp_same_object_by_uid_mode(open_engine, uid_mode):
-    # The tree before the port stores the bare row once here too, in every mode.
-    test_timestamp_same_object_stored_rows_match_main(open_engine)
-
-
-def test_refused_second_caller_gets_its_own_list_back_untouched(open_engine, uid_mode, monkeypatch):
-    # The owning pass is real; another thread's call arrives during its summary call and is refused.
-    history = _history()
-    for i, row in enumerate(history, 1):
-        _stamp(row, i)
-    other = [dict(_row("user", "Other caller's row"), api_content="Other caller's API text"),
-             dict(_row("assistant", "Other reply"), api_content="Different API text")]
-    other_rows = list(other)
-    other_before = copy.deepcopy(other)
-    refused = []
-    with open_engine() as engine, ThreadPoolExecutor(max_workers=1) as worker:
-        def summarize(**_):
-            refused.append(worker.submit(engine.compress, other, 0).result(timeout=30))
-            return "Synthetic leaf summary.", 1
-
-        monkeypatch.setattr(engine_module, "summarize_with_escalation", summarize)
-        engine.ingest(history)
-        result = _call(engine, history, leaves=1)
-        assert engine._compress_reentry_refusals == 1
-
-    returned, = refused
-    assert returned is other
-    assert all(a is b for a, b in zip(returned, other_rows)) and len(returned) == len(other_rows)
-    assert returned == other_before
-    _assert_host_keys(_kept_rows(history, result))
-
-
 @pytest.mark.parametrize("uid_mode", ["on"], ids=["uid-on"], indirect=True)
 def test_ingest_binds_host_uid(open_seeded_engine, uid_mode):
     user = _row("user", "Synthetic bound user")
@@ -483,6 +425,48 @@ def test_compress_first_watches_raw_surrogate_row_for_in_place_strip(open_seeded
         assert appended["content"] == new["content"]
 
 
+@pytest.mark.parametrize("adopt", [False, True], ids=["replay", "adopt"])
+@pytest.mark.parametrize("stamp_at_ingest", [False, True], ids=["late-restamp", "stable-first-stamp"])
+def test_base_difference_restamp_stored_rows_by_uid_mode(open_engine, uid_mode, adopt, stamp_at_ingest):
+    # The tree before the port stores 18 rows here too, in every mode.
+    test_timestamp_replay_stored_rows_match_main(open_engine, adopt, stamp_at_ingest)
+
+
+
+def test_base_difference_restamp_same_object_by_uid_mode(open_engine, uid_mode):
+    # The tree before the port stores the bare row once here too, in every mode.
+    test_timestamp_same_object_stored_rows_match_main(open_engine)
+
+
+
+def test_refused_second_caller_gets_its_own_list_back_untouched(open_engine, uid_mode, monkeypatch):
+    # The owning pass is real; another thread's call arrives during its summary call and is refused.
+    history = _history()
+    for i, row in enumerate(history, 1):
+        _stamp(row, i)
+    other = [dict(_row("user", "Other caller's row"), api_content="Other caller's API text"),
+             dict(_row("assistant", "Other reply"), api_content="Different API text")]
+    other_rows = list(other)
+    other_before = copy.deepcopy(other)
+    refused = []
+    with open_engine() as engine, ThreadPoolExecutor(max_workers=1) as worker:
+        def summarize(**_):
+            refused.append(worker.submit(engine.compress, other, 0).result(timeout=30))
+            return "Synthetic leaf summary.", 1
+
+        monkeypatch.setattr(engine_module, "summarize_with_escalation", summarize)
+        engine.ingest(history)
+        result = _call(engine, history, leaves=1)
+        assert engine._compress_reentry_refusals == 1
+
+    returned, = refused
+    assert returned is other
+    assert all(a is b for a, b in zip(returned, other_rows)) and len(returned) == len(other_rows)
+    assert returned == other_before
+    _assert_host_keys(_kept_rows(history, result))
+
+
+
 def test_refused_second_caller_with_a_lone_surrogate_gets_its_own_list_back_untouched(open_engine, uid_mode, monkeypatch):
     # Hotfix tree (port 7, #2783): the compress entry canonicalizes its input before the owner guard; a refused
     # caller still gets its own list and rows back, lone surrogate and API text included.
@@ -511,6 +495,7 @@ def test_refused_second_caller_with_a_lone_surrogate_gets_its_own_list_back_unto
     _assert_host_keys(_kept_rows(history, result))
 
 
+
 def test_return_boundary_runs_on_every_list_the_owning_pass_returns(open_engine, uid_mode, monkeypatch):
     def rows(tag):
         return [dict(_row("user", f"{tag} question"), api_content=f"{tag} question with context"),
@@ -520,7 +505,7 @@ def test_return_boundary_runs_on_every_list_the_owning_pass_returns(open_engine,
     other_before = copy.deepcopy(other)
     results = {}
     with open_engine() as engine, ThreadPoolExecutor(max_workers=1) as worker:
-        def owned(messages, *_args):
+        def owned(messages, *_args, **_kwargs):
             if messages is outer:
                 results["nested"] = engine.compress(nested, current_tokens=0)
                 results["other"] = worker.submit(engine.compress, other, 0).result(timeout=30)

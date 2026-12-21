@@ -69,16 +69,16 @@ KNOWN_FAILS = {
     "stub-only-merged-head/config-reload/on": (("adjacent-assistant merge", 7, 23),),
     "stub-only-merged-head/inbox/off": (("adjacent-assistant merge", 7, 23),),
     "stub-only-merged-head/inbox/on": (("adjacent-assistant merge", 7, 23),),
-    "refused/none/off": frozenset({"non-commit return"}),
-    "refused/none/on": frozenset({"non-commit return"}),
-    "refused/cold-bind/off": frozenset({"non-commit return"}),
-    "refused/cold-bind/on": frozenset({"non-commit return"}),
-    "refused/session-switch/off": frozenset({"non-commit return"}),
-    "refused/session-switch/on": frozenset({"non-commit return"}),
-    "refused/config-reload/off": frozenset({"non-commit return"}),
-    "refused/config-reload/on": frozenset({"non-commit return"}),
-    "refused/inbox/off": frozenset({"non-commit return"}),
-    "refused/inbox/on": frozenset({"non-commit return"}),
+    "refused/none/off": (("non-commit return", 7),),
+    "refused/none/on": (("non-commit return", 7),),
+    "refused/cold-bind/off": (("non-commit return", 7),),
+    "refused/cold-bind/on": (("non-commit return", 7),),
+    "refused/session-switch/off": (("non-commit return", 7),),
+    "refused/session-switch/on": (("non-commit return", 7),),
+    "refused/config-reload/off": (("non-commit return", 7),),
+    "refused/config-reload/on": (("non-commit return", 7),),
+    "refused/inbox/off": (("non-commit return", 7),),
+    "refused/inbox/on": (("non-commit return", 7),),
 }
 GUARDRAIL_LOG = "LCM assembly guardrail recovery:"
 FIT_LOG = "LCM survival fit applied ("
@@ -92,8 +92,8 @@ def swap_cell(uid_mode, event, pass_kind):
     baseline = KNOWN_FAILS.get(f"{pass_kind}/{event}/{uid_mode}")
     marks = []
     if baseline:
-        names = (", ".join(f"{name} at call {call}, row {row}" for name, call, row in baseline)
-                 if isinstance(baseline, tuple) else ", ".join(sorted(baseline)))
+        names = ", ".join(f"{entry[0]} at call {entry[1]}" + (f", row {entry[2]}" if len(entry) == 3 else "")
+                          for entry in baseline)
         marks.append(pytest.mark.xfail(
             strict=True, raises=KnownSwapRuleFailure,
             reason=f"R-STABLE baseline on f77d6ed9: {names}; ruling T1-555",
@@ -116,7 +116,7 @@ class Row:
     kind: str
 
     @classmethod
-    def capture(cls, index, message):
+    def capture(cls, index, message, leading=True):
         content = message.get("content")
         text = content if isinstance(content, str) else ""
         kind = message["role"]
@@ -124,7 +124,7 @@ class Row:
             kind = "stub"
         elif index == 0 and text.startswith(_PRESERVED_OBJECTIVE_CONTEXT_PREFIX):
             kind = "carrier"
-        elif SUMMARY_MARKER in text and ("Summary (" in text or "Summary[" in text):
+        elif leading and SUMMARY_MARKER in text and ("Summary (" in text or "Summary[" in text):
             kind = "summary"
         elif index == 0:
             kind = "head"
@@ -133,7 +133,13 @@ class Row:
 
 
 def capture(messages):
-    return [Row.capture(index, message) for index, message in enumerate(messages)]
+    """Label rows; only the leading prefix can hold summaries (a later byte-equal user paste stays a user row)."""
+    rows, leading = [], True
+    for index, message in enumerate(messages):
+        row = Row.capture(index, message, leading)
+        leading = leading and (message.get("role") == "system" or row.kind in {"summary", "carrier"})
+        rows.append(row)
+    return rows
 
 
 SUMMARY_KINDS = frozenset({"summary", "head", "carrier"})
@@ -412,8 +418,10 @@ class Host:
                 if len(supplied) != len(returned_rows):
                     break  # the lists differ in length, so later rows no longer line up; one failure is enough
         elif diff and kinds and not overflow:
-            cuts = changed_summary_start(after_nodes, new, old_visible, visible)
-            if diff and diff[0] < min(cuts, default=len(supplied)):
+            # A commit may first publish summaries an earlier hidden-only pass stored (T1-557); their rows are
+            # changes this commit makes, so they count as cut points too.
+            cuts = changed_summary_start(after_nodes, set(new) | set(newly_visible), old_visible, visible)
+            if diff[0] < min(cuts, default=len(supplied)):
                 name = "needless head rewrite" if diff[1].kind in {"head", "summary", "carrier"} else "rule-1 change"
                 self.fail(name, diff)
         self.published.update(covered)
@@ -617,11 +625,15 @@ def test_swap_only_rewrites(exercise):
     if baseline is None:
         assert not exercise.failures, details
         return
-    if isinstance(baseline, tuple):
-        # T1-588: a pin may name the call and row as well (the merged-head adjacent-assistant merge at row 23).
-        actual = tuple(sorted((failure["name"], failure["call"], failure["row"]) for failure in exercise.failures))
-    else:
-        actual = frozenset(failure["name"] for failure in exercise.failures)
+    # The baseline pins each failure's name and call, so an extra failure at another call fails the cell. The row
+    # index and kind are reported but not pinned: refused/*/on first differs at row 15 on f77d6ed9 and 112e3035 and
+    # at row 0 on main, with the same name and call.
+    # A three-part entry also pins the row (T1-588: the merged-head adjacent-assistant merge at row 23 only).
+    actual = tuple(sorted(
+        (failure["name"], failure["call"], failure["row"]) if any(len(entry) == 3 for entry in baseline)
+        else (failure["name"], failure["call"])
+        for failure in exercise.failures
+    ))
     if actual == baseline:
         raise KnownSwapRuleFailure(details)
     if actual:

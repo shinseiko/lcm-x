@@ -5,6 +5,8 @@ the rc arm then the GA arm on APFS clones of the verified snapshot, T0/H8 captur
 that bind's replay right after its H8 (then its captures are removed), the bars, then the receipt. Every external
 effect is a LocalHost method, so a test can run the whole flow with a fake host and a fake edition. The runner never
 opens the pinned snapshot itself, only its clones; P2 hashes its files and checks SQLite on scratch clones.
+The runner reads the capture record beside snapshot_pin after P2 passes, bound by its pin_sha256; snapshot_dir
+is the pinned tree only. The host schema expectation stays with the runner, outside the arms and their probes.
 
 The rules module (``rules_module`` in the run config, a pinned file in the instrument directory, imported only after
 P1) provides ``identity(row)``, ``credits`` (the two host-rewrite credits, each ``(row, host_row) -> bool``) and
@@ -12,9 +14,13 @@ P1) provides ``identity(row)``, ``credits`` (the two host-rewrite credits, each 
 ``{t0}``, ``{h8}``, ``{out}``, ``{instrument_dir}``, ``{rc_tree}``, ``{ga_tree}`` and ``{session_h12}``):
 ``constants_argv`` must leave the generator's report, with ``range_new_rows``, at ``{out}/constants.json``, and
 ``replay_argv`` writes the edition's receipt, named by ``replay_receipt`` (default ``receipt.json``), in ``{out}``.
+
+Any merged instrument change changes ``instrument_sha256``. Earlier preflight receipts then read as MISSING;
+the next real D5 run must re-record every preflight on the merged instrument.
 """
 
 import argparse
+from collections import Counter
 from datetime import datetime, timedelta
 import hashlib
 import importlib.util
@@ -33,12 +39,20 @@ from . import bars, capture, gateway, pins, plan as planner, provider as prov, s
 from ..release_gauntlet import kit_evidence
 
 SCHEMA = "d5-clone-receipt/1"
+# An informational real-store check (release manager, 2026-11-12): never a D5 receipt, never judged as one.
+INFORMATIONAL_SCHEMA = "informational, not D5"
+NOT_RUN = "NOT RUN (informational)"
+NO_HOST_SCHEMA = (None, "no capture record beside the snapshot pin")
+RECORDED_PREFLIGHTS = ("P3", "P4", "P6", "P7")  # Read from recorded receipts; P5 runs live in every mode.
+_ISO_Z = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2}(\.[0-9]+)?)?Z")  # The settings time, UTC.
 NEED_FREE = 40 * 10**9
 PREFLIGHTS = ("P3", "P4", "P5", "P6", "P7")
 DOCTOR_STATUS = {"pass": "ok", "ok": "ok", "warn": "warn", "fail": "fail"}  # Any other status stays, and fails bar 5.
 # LCM-X's externalized-payload reference (externalize.py _EXTERNALIZED_REF_RE).
 EXTERNALIZED_REF = re.compile(r"\[(?:Externalized|GC'd externalized) (?:tool output|payload):.*?;\s*ref=([^;\]\s]+)\]")
 CRON_MODEL = "d5-cron"
+# The model names the arm config gives the loopback provider (gateway.build_config); a receipt keeps only these raw.
+OWN_MODELS = frozenset(("d5-agent", "d5-aux", "d5-cron", "d5-summary"))
 CRON_PAUSE_REASON = "d5 clone run: paused before the run"
 COLD_INGEST_TIMEOUT = 120
 # How the probe can exercise each lcm_doctor check on a stopped arm (both trees' tools.py lcm_doctor). Store-wide
@@ -50,6 +64,19 @@ DOCTOR_STORE_WIDE = frozenset((
     "payload_storage", "source_lineage_hygiene", "lifecycle_fragmentation", "sensitive_pattern_handling",
     "config_validation", "embedding_provider_health"))
 DOCTOR_PER_SESSION = ("fts_index_sync", "orphaned_dag_nodes", "summary_quality")
+# The nodes the doctor's summary_quality check flags (tools._summary_quality_stats): source/summary >= 400, or a
+# source of 100k tokens or more summarized in under 500.
+FLAGGED_NODES = ("SELECT count(*) FROM summary_nodes WHERE session_id = ? AND ((source_token_count >= 100000"
+                 " AND token_count < 500) OR (token_count > 0 AND CAST(source_token_count AS REAL) / token_count >= 400))")
+
+
+def flagged_summary_nodes(store, session_ids):
+    """{session id: flagged summary nodes} in *store*, read-only (#2471); None for a store that cannot be read."""
+    try:
+        with closing(capture._readonly(store)) as db:
+            return {sid: db.execute(FLAGGED_NODES, (sid,)).fetchone()[0] for sid in session_ids}
+    except (sqlite3.DatabaseError, capture.CaptureError, OSError):
+        return None
 DOCTOR_PRE_OPEN = ("messages_fts_integrity@pre_open", "nodes_fts_integrity@pre_open")  # Before the engine repairs FTS.
 DOCTOR_NOT_EXERCISED = {
     "identity_migration": "no plugin registration step in the probe",
@@ -82,8 +109,133 @@ def _json(value):
     return value if isinstance(value, dict) else None
 
 
+PREFLIGHT_SCHEMA = "d5-clone-preflight/1"
+TREE_BOUND_PREFLIGHTS = ("P4",)  # The spec's preflight that both trees store one externalized output identically.
+# What a receipt's config_sha256 leaves out of the declaration, each with its reason. Everything else is bound, so a
+# field added later is bound without anyone remembering it (release manager, 2026-11-10: a changed setting is an
+# instrument change, and the preflights run again). Only what differs by stage by design, or is bound elsewhere, is
+# left out: the preflights stage's P3, P6 and P7 receipts must count in the dry run and the run.
+RECEIPT_UNBOUND = {  # Whole declaration fields.
+    "snapshot_dir": "the pinned tree; the capture record beside the pin is bound by pin_sha256",
+    "snapshot_pin": "bound by its own sha256; the capture record beside it must match pin_sha256",
+    "preflights": "the receipts' own paths, which differ by stage",
+    "replay_receipt": "a file name that differs by stage; a wrong one makes the replay, and so P6, fail closed",
+    "settings_as_of": "a disclosed time, never judged",
+    "instrument_dir": "a path; P1 pins its files on every run",
+}
+RECEIPT_TREE_UNBOUND = {  # Fields inside "rc" and "ga"; the rest of each tree (host_bin, host_src, ...) is bound.
+    "commit": "the trees field binds it (R5-5); P3, P6 and P7 run the previous GA in both slots",
+    "lcm_tree": "the stage's own extract of that commit, a path",
+}
+RECEIPT_ARGV_MASKED = {  # The value after these flags in constants_argv and replay_argv; the rest of each argv is bound.
+    "--arm": "the stage's own arm file, a path (its settings and context length come from bound fields)",
+    "--label": "the stage's run label, a name",
+    "--tree-candidate": "masked only when it is the declared rc commit, which the trees field binds",
+}
+
+
+def _masked_argv(argv, rc_commit):
+    out = list(argv)
+    for i in range(len(out) - 1):
+        if out[i] in RECEIPT_ARGV_MASKED and (out[i] != "--tree-candidate" or out[i + 1] == rc_commit):
+            out[i + 1] = "<masked>"
+    return out
+
+
+PACKAGE = Path(__file__).resolve().parent
+
+
+def outside_package(run_dir):
+    """*run_dir*, refused when it lies in this package: files written there would change the instrument's own hash
+    after a receipt recorded it, and the receipt would then never match (ruling R5-5)."""
+    if Path(run_dir).resolve().is_relative_to(PACKAGE):
+        raise ValueError("the run dir must be outside the instrument package")
+    return run_dir
+
+
+def instrument_identity(root=None):
+    """This instrument's identity (ruling R5-5): the sha256 over every file of this package by relative name, which a
+    preflight receipt must match, and the repo commit it runs from ("" outside a checkout), recorded for readers.
+    Any merged instrument change changes instrument_sha256: earlier receipts read as MISSING, and the next real
+    D5 run re-records every preflight on the merged instrument."""
+    root, h = Path(root).resolve() if root else PACKAGE, hashlib.sha256()
+    for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts and p.suffix != ".pyc"):
+        h.update(path.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(path.read_bytes()).digest())
+    try:
+        commit = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True,
+                                timeout=30, check=False).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        commit = ""
+    return {"instrument_sha256": h.hexdigest(), "instrument_commit": commit}
+
+
+def config_identity(config):
+    """The sha256 of the declaration's canonical JSON with the RECEIPT_* parts left out or masked: what a preflight
+    receipt binds as config_sha256 (settings, env, context lengths, timeouts, nonce, the host build, both argv lists)."""
+    rc_commit = (config.get("rc") or {}).get("commit") if isinstance(config.get("rc"), dict) else None
+    bound = {}
+    for key, value in config.items():
+        if key in RECEIPT_UNBOUND:
+            continue
+        if key in ("rc", "ga") and isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k not in RECEIPT_TREE_UNBOUND}
+        elif key in ("constants_argv", "replay_argv") and isinstance(value, list):
+            value = _masked_argv(value, rc_commit)
+        bound[key] = value
+    return hashlib.sha256(json.dumps(bound, sort_keys=True, separators=(",", ":"), default=str).encode()).hexdigest()
+
+
+def tree_id(config, tree):
+    """A tree's identity as the receipts record it: its declared 40-hex commit (the builder extracts the tree from that
+    commit), else None. A path is no identity: another tree can take the same path."""
+    commit = config[tree].get("commit")
+    return commit if isinstance(commit, str) and re.fullmatch(r"[0-9a-f]{40}", commit) else None
+
+
+def _store_path(home):
+    return next((Path(home) / n for n in ("lcm.db", "store.db") if (Path(home) / n).is_file()), Path(home) / "lcm.db")
+
+
+def _keyed(counts):
+    """A {session id: count} map keyed by the ids' sha256 12, as the receipt names sessions; None stays None."""
+    return None if counts is None else {_sha(sid)[:12]: n for sid, n in counts.items()}
+
+
 def _sha(text):
     return hashlib.sha256(str(text).encode()).hexdigest()
+
+
+def _utc_time(value):
+    """*value* when it is a real UTC time written as ISO 8601 with a Z; else None."""
+    if not (isinstance(value, str) and _ISO_Z.fullmatch(value)):
+        return None
+    try:
+        datetime.fromisoformat(value[:-1] + "+00:00")
+    except ValueError:
+        return None
+    return value
+
+
+def _private_models(counts):
+    """{model name: n} for a receipt: the provider's own names (OWN_MODELS) stay, any other name (one the arm's settings or
+    stored routes asked for) becomes its sha256 12, so no value from the snapshot is written (#2471, receipts carry
+    counts, ids and hashes only)."""
+    out = Counter()
+    for name, n in (counts or {}).items():
+        out[name if name in OWN_MODELS else f"sha256-12:{_sha(name)[:12]}"] += n
+    return dict(out)
+
+
+def _private_arm(provider, routing=None):
+    """The receipt's provider stats and routing record, with the snapshot's provider and model names hashed."""
+    provider = {**provider, **{k: _private_models(provider.get(k)) for k in ("calls_by_model", "unknown_models")
+                               if k in provider}}
+    if routing is None:
+        return provider, None
+    names = routing.get("stored_route_providers") or []
+    return provider, {**{k: v for k, v in routing.items() if k != "stored_route_providers"},
+                      "stored_route_providers": len(names),
+                      "stored_route_provider_sha256_12": sorted(_sha(n)[:12] for n in names)}
 
 
 def _owned_key(value):
@@ -104,7 +256,7 @@ def rekey_copy_conversations(lcm_db, conversations, *, run_dir):
             quoted = '"' + name.replace('"', '""') + '"'
             if any(row[1] == "conversation_id" for row in db.execute(f"PRAGMA table_info({quoted})")):
                 if name not in ("messages", "lcm_lifecycle_state"):
-                    raise ValueError(f"unexpected conversation_id table: {name}")
+                    raise ValueError("unexpected conversation_id table: sha256-12:" + _sha(name)[:12])
                 tables.append(name)
         resolved, groups = [], {}
         for conversation in conversations:
@@ -180,6 +332,7 @@ def workload_facts(home, before, cron_id=None):
     lcm, host = Path(home) / "lcm.db", Path(home) / "state.db"
     store_after, host_after = (before.get("store_id", 0),), (before.get("host_id", 0),)
     # A published compaction: a session whose LCM-X commit proof row changed and is not native, with a new summary node.
+    # (The stored proof has no "published" field: compaction._compress_commit_proof_payload writes "native" only.)
     nodes = {s for s, in _rows(lcm, "SELECT DISTINCT session_id FROM summary_nodes WHERE node_id > ?", (before.get("node_id", 0),))}
     published = sum(key.partition(":")[2] in nodes and before.get("proofs", {}).get(key) != _sha(value)
                     and (_json(value) or {}).get("native") is False
@@ -272,11 +425,33 @@ def _clone(src, dest):
         shutil.copy2(src, dest)
 
 
-def probe_checks(out, sessions):
+def snapshot_host_schema(pin_path, pin_sha256):
+    """Read only the host schema records beside the pin, bound to the sha256 P2 verified; no store or host import."""
+    try:
+        record = _json(Path(pin_path).with_name("capture.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        record = None
+    if record is None:
+        return NO_HOST_SCHEMA
+    if not record.get("pin_sha256") or record["pin_sha256"] != pin_sha256:
+        return None, "the capture record beside the snapshot pin belongs to another pin"
+    versions = []
+    for section, key in (("p2", "host_schema_version"), ("host-0.db", "schema_version")):
+        part = record.get(section)
+        value = part.get(key) if isinstance(part, dict) else None
+        if type(value) is int:
+            versions.append(value)
+    if len(set(versions)) > 1:
+        return None, "snapshot capture.json host schema records disagree: p2.host_schema_version and host-0.db.schema_version"
+    return (versions[0], None) if versions else (None, "snapshot capture.json has no recorded host schema version")
+
+
+def probe_checks(out, sessions, host_schema=NO_HOST_SCHEMA):
     """(bar-5 rows, not exercised) from the probe's files in *out*; *sessions* are the plan sessions' sha256 12 keys.
     A kind the probe did not produce is left out, so bar 5 reads it as not shown. Store-wide doctor checks come from
     the unbound run, per-session ones from each session's run as ``<check>@<key>``; a check the probe cannot exercise
-    is never a row, only {check, reason}."""
+    is never a row, only {check, reason}. The runner's *host_schema* pair supplies state.db's expectation and reason;
+    any expectation in the probe's state.db output is ignored."""
     found, skipped = [], []
     if out is None:
         return found, skipped
@@ -311,10 +486,50 @@ def probe_checks(out, sessions):
             found = []  # A plan session, or the store's FTS before the engine opened it, not looked at: never a PASS.
     schema = _json((out / "schema.json").read_text(encoding="utf-8")) if (out / "schema.json").is_file() else None
     if isinstance(schema, dict) and set(schema) == {"lcm.db", "state.db"}:
-        found += [{"kind": "schema", "check": name, "status": "ok" if isinstance(s, dict) and s.get("error") is False
-                   and s.get("missing_tables") == [] and type(s.get("version")) is int and s["version"] == s.get("expected")
-                   else "fail"} for name, s in sorted(schema.items())]
+        rows, missing_record = [], False
+        for name, s in sorted(schema.items()):
+            intact = (isinstance(s, dict) and s.get("error") is False and s.get("missing_tables") == []
+                      and type(s.get("version")) is int)
+            expected = host_schema[0] if name == "state.db" else s.get("expected") if isinstance(s, dict) else None
+            if name == "state.db" and type(expected) is not int:
+                missing_record = True
+                skipped.append({"check": name, "reason": host_schema[1]})
+                if intact:
+                    continue
+            rows.append({"kind": "schema", "check": name,
+                         "status": "ok" if intact and s["version"] == expected else "fail"})
+        # A partially observed schema must not supply an 'ok' schema kind to bar 5. Known failures still count.
+        found += [r for r in rows if not missing_record or r["status"] != "ok"]
     return found, sorted(skipped, key=lambda item: item["check"])
+
+
+def _replay_process_facts(done):
+    """Keep only exit code, exception type and the innermost traceback's file/function names, never its text."""
+    facts = {"exit_code": done.returncode, "exception_type": None, "frame_file": None, "frame_function": None}
+    stderr = getattr(done, "stderr", b"") or b""
+    lines = (stderr.decode("utf-8", errors="replace") if isinstance(stderr, bytes) else stderr).splitlines()
+    tracing = False
+    for line in lines:
+        if line == "Traceback (most recent call last):":
+            tracing = True
+            facts.update(exception_type=None, frame_file=None, frame_function=None)
+        elif tracing and (frame := re.fullmatch(r'  File "([^"\r\n]+)", line [0-9]+, in ([A-Za-z_<>][A-Za-z0-9_<>]*)', line)):
+            facts.update(frame_file=frame[1].replace("\\", "/").rsplit("/", 1)[-1], frame_function=frame[2])
+        elif tracing and (kind := re.match(r"^([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", line)):
+            facts["exception_type"] = kind[1]
+            tracing = False
+    return facts
+
+
+def replay_error(diagnostics):
+    """A content-free reason, including which subprocess failed when its diagnostics are available."""
+    for step, facts in (diagnostics or {}).items():
+        if facts and facts["exit_code"]:
+            if step == "constants" and facts.get("bind_verdict") == "NOT SHOWN":
+                return "the edition constants step exited 1 (bind_verdict: NOT SHOWN; no receipt to judge)"
+            cause = facts["exception_type"] or "without an exception"
+            return f"the edition {step} step exited {facts['exit_code']} ({cause}; no receipt to judge)"
+    return "the edition replay errored (no receipt to judge)"
 
 
 class LocalHost:
@@ -322,6 +537,7 @@ class LocalHost:
 
     def __init__(self, config, run_dir):
         self.c, self.run_dir, self._rules = config, Path(os.path.abspath(run_dir)), None  # Subprocesses run elsewhere.
+        self.host_schema = NO_HOST_SCHEMA
 
     def _dir(self, *parts):
         path = self.run_dir.joinpath(*parts)
@@ -379,7 +595,9 @@ class LocalHost:
     def plan(self, copy):
         self.configure_planning(copy)
         chosen = planner.choose_sessions(copy / "host-0.db", copy / "store.db", self.rules()["covered"])
-        return planner.build_plan(chosen, nonce=self.c["nonce"])
+        flagged = flagged_summary_nodes(copy / "store.db", [c["session_id"] for c in chosen]) or {}
+        return planner.build_plan([dict(c, flagged_summary_nodes=flagged.get(c["session_id"])) for c in chosen],
+                                  nonce=self.c["nonce"])
 
     def rows(self, path):
         out = {}
@@ -400,8 +618,24 @@ class LocalHost:
         path = self.c.get("preflights", {}).get(name)  # The others: a recorded preflight receipt, by sha256.
         if not path:
             return {"verdict": "MISSING"}
-        return {"verdict": json.loads(Path(path).read_text(encoding="utf-8")).get("verdict"),
-                "sha256": capture._sha256(path)}
+        try:
+            recorded = json.loads(Path(path).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {"verdict": "MISSING", "mismatch": ["unreadable"]}
+        # Ruling R5-5: a receipt counts only for this run's plan, snapshot pin, instrument and declared configuration
+        # (config_sha256, release manager 2026-11-11); P4 also for this run's
+        # two trees, and the others, which run the previous GA in both arms by design, for that tree in both slots.
+        ga = tree_id(self.c, "ga")
+        trees = {"rc": tree_id(self.c, "rc"), "ga": ga} if name in TREE_BOUND_PREFLIGHTS else {"rc": ga, "ga": ga}
+        want = {"schema": PREFLIGHT_SCHEMA, "name": name, "plan_sha256": planner.plan_sha256(plan),
+                "snapshot_pin_sha256": capture._sha256(self.c["snapshot_pin"]),
+                "instrument_sha256": instrument_identity()["instrument_sha256"], "trees": trees,
+                "config_sha256": config_identity(self.c)}
+        mismatch = sorted(k for k, v in want.items() if not isinstance(recorded, dict) or recorded.get(k) != v
+                          or (k == "trees" and None in v.values()))  # An undeclared tree never binds a receipt.
+        if mismatch:  # Treated as missing: an earlier snapshot's, plan's, instrument's or tree's receipt.
+            return {"verdict": "MISSING", "mismatch": mismatch, "sha256": capture._sha256(path)}
+        return {"verdict": recorded.get("verdict"), "sha256": capture._sha256(path), "bound": sorted(want)}
 
     def arm(self, name, home, plan):
         tree = self.c[name]
@@ -500,7 +734,7 @@ class LocalHost:
             argv = sandbox.wrap([str(Path(tree["host_bin"]) / "python"), "-P", "-B",
                                  str(Path(__file__).with_name("doctor_probe.py")), "--text",
                                  str(Path(tree["lcm_tree"]).resolve()), str(clone), str(text)],
-                                ports=[], deny_paths=[sandbox.hermes_home()])
+                                ports=[], deny_paths=sandbox.live_homes())
             child = {**env, "HERMES_HOME": str(clone), "HOME": str(clone / "user-home"), "TMPDIR": str(clone / "tmp"),
                      **{k: str(clone / v) for k, v in gateway.FORCED_LCM_PATHS.items()}}
             done = subprocess.run(["/usr/bin/nice", "-n", "19", *argv], cwd=clone, env=child, capture_output=True,
@@ -514,7 +748,8 @@ class LocalHost:
         return files
 
     def replay(self, ctx, step, t0, h8):
-        """The edition on both trees, under the sandbox: (receipt, error, range_new_rows)."""
+        """The edition on both trees: (receipt, error, range_new_rows), with safe subprocess facts on ctx."""
+        ctx["replay_diagnostics"] = {"constants": None, "replay": None}
         out = self._dir(ctx["name"], "replays", step["id"])
         python = self.c["interpreter"]
         values = {"python": os.path.abspath(python) if os.sep in python else python, "t0": t0, "h8": h8, "out": out,
@@ -526,10 +761,13 @@ class LocalHost:
             raise ValueError("replay_receipt must be a bare file name")
         for key in ("constants_argv", "replay_argv"):
             argv = sandbox.wrap([a.format(**values) for a in self.c[key]], ports=[ctx["port"]], socket_roots=[out],
-                                deny_paths=[sandbox.hermes_home()])  # The live agent's home is never read.
+                                deny_paths=sandbox.live_homes())  # The live agent's home is never read.
             env = {"PATH": "/usr/bin:/bin", "HOME": str(out), "PYTHONDONTWRITEBYTECODE": "1"}
-            code = subprocess.run(["/usr/bin/nice", "-n", "19", *argv], cwd=out, env=env, capture_output=True).returncode
-            if code:  # An error, or (constants exit 1) a NOT SHOWN bind: no replay runs after it. Either way the
+            done = subprocess.run(["/usr/bin/nice", "-n", "19", *argv], cwd=out, env=env, capture_output=True)
+            ctx["replay_diagnostics"][key.removesuffix("_argv")] = _replay_process_facts(done)
+            if key == "constants_argv" and done.returncode == 1 and _constants_report(out).get("bind_verdict") == "NOT SHOWN":
+                ctx["replay_diagnostics"]["constants"]["bind_verdict"] = "NOT SHOWN"
+            if done.returncode:  # An error, or (constants exit 1) a NOT SHOWN bind: no replay runs after it. Either way the
                 return None, True, _range_new_rows(out)  # report's range_new_rows is kept when it was written.
         try:
             return (json.loads((out / receipt_name).read_text(encoding="utf-8")), False, _range_new_rows(out))
@@ -584,7 +822,7 @@ class LocalHost:
         argv = sandbox.wrap([str(Path(tree["host_bin"]) / "python"), "-P", "-B",  # Never this dir's modules first.
                              str(Path(__file__).with_name("doctor_probe.py")),
                              str(Path(tree["lcm_tree"]).resolve()), str(clone), str(out),
-                             json.dumps(ctx["session_ids"])], ports=[], deny_paths=[sandbox.hermes_home()])
+                             json.dumps(ctx["session_ids"])], ports=[], deny_paths=sandbox.live_homes())
         try:
             done = subprocess.run(["/usr/bin/nice", "-n", "19", *argv], cwd=clone, env=env, capture_output=True,
                                   timeout=self.c.get("doctor_timeout", 1800))
@@ -603,7 +841,8 @@ class LocalHost:
                 except (sqlite3.DatabaseError, capture.CaptureError):
                     ok = False  # A store too damaged, or in a state, to open read-only is a failed check, never a crash.
                 out.append({"kind": kind, "check": name, "status": "ok" if ok else "fail"})
-        rows, ctx["doctor_not_exercised"] = probe_checks(self.probe(ctx), [_sha(s)[:12] for s in ctx["session_ids"]])
+        rows, ctx["doctor_not_exercised"] = probe_checks(self.probe(ctx), [_sha(s)[:12] for s in ctx["session_ids"]],
+                                                        self.host_schema)
         return out + rows
 
     def facts(self, ctx):
@@ -622,16 +861,22 @@ class LocalHost:
         ctx["provider"].stop()
 
 
-def _range_new_rows(out):
+def _constants_report(out):
     try:
-        return json.loads((Path(out) / "constants.json").read_text(encoding="utf-8")).get("range_new_rows")
-    except (OSError, ValueError, AttributeError):
-        return None
+        report = json.loads((Path(out) / "constants.json").read_text(encoding="utf-8"))
+        return report if isinstance(report, dict) else {}
+    except (OSError, ValueError):
+        return {}
 
 
-def run_arm(host, name, home, plan, extras):
+def _range_new_rows(out):
+    return _constants_report(out).get("range_new_rows")
+
+
+def run_arm(host, name, home, plan, extras, no_binds=False):
     ctx = host.arm(name, home, plan)
     cron_paused = host.pause_cron(ctx)  # Before the first gateway start: no snapshot job fires in the run.
+    flagged_start = _keyed(flagged_summary_nodes(_store_path(home), [c["session_id"] for c in plan["conversations"]]))
     sid = {c["name"]: c["session_id"] for c in plan["conversations"]}
     binds, restarts, egress, tool_turns, started = [], [], [], 0, time.monotonic()
     planned, not_completed, cron_job_sha256 = 0, [], None
@@ -644,7 +889,7 @@ def run_arm(host, name, home, plan, extras):
             host.start(ctx)
             begun, cold = time.monotonic(), []
             for step in epoch["steps"]:
-                bind = name == "rc" and step["kind"] == "cold"
+                bind = not no_binds and name == "rc" and step["kind"] == "cold"  # No T0/H8 capture, no replay.
                 if bind:
                     t0_dir, t0 = host.capture(ctx, "T0", step, extras)
                 planned += 1
@@ -670,6 +915,7 @@ def run_arm(host, name, home, plan, extras):
                                           else "cold turn not completed")
                     binds.append({"bind": step["id"], "session_id": sid[step["conversation"]],
                                   "cold_ingest_wait_s": waited,
+                                  "replay_diagnostics": ctx.get("replay_diagnostics") if durable else None,
                                   "t0_max": t0["store_max_store_id"], "h8_max": h8["store_max_store_id"],
                                   "dup_store_ids": bars.dup_store_ids(receipt), "receipt": receipt,
                                   "t0_at": datetime.fromisoformat(t0["captured_at"]).timestamp(),
@@ -705,27 +951,66 @@ def run_arm(host, name, home, plan, extras):
             "provider": stats, "logs": host.logs(ctx), "roots": host.roots(ctx), "checks": checks,
             "doctor_not_exercised": ctx.get("doctor_not_exercised", []), "cron_paused": cron_paused,
             "routing": ctx.get("routing", {}),
+            "flagged_summary_nodes_start": flagged_start,  # Before the first turn (ruling R5-4).
+            "flagged_summary_nodes": _keyed(flagged_summary_nodes(
+                _store_path(home), [c["session_id"] for c in plan["conversations"]])),
             "rows": rows, "wall_s": round(time.monotonic() - started, 3)}
 
 
-def run(host, *, rc_id, prior=(), instrument_fix=None):
-    """The whole run; returns the receipt (counts, ids, sha256s and verdicts only)."""
+def inherited_flags(plan, arms, ga_rerun=None):
+    """Bar 5's inherited sessions (ruling R5-4): each driven session whose snapshot count of flagged summary nodes is not
+    0 (or unknown), keyed by its summary_quality check name, with its counts at the start and at each arm's end."""
+    def count(arm, key, h12):
+        return ((arm or {}).get(key) or {}).get(h12)
+
+    out = {}
+    for c in plan["conversations"]:
+        if c.get("flagged_summary_nodes") == 0:
+            continue
+        h12 = _sha(c["session_id"])[:12]
+        n = {"start": c.get("flagged_summary_nodes"),
+             **{f"{a}{k}": count(arms.get(a), f"flagged_summary_nodes{key}", h12)
+                for a in ("rc", "ga") for k, key in (("_start", "_start"), ("", ""))}}
+        if ga_rerun:
+            n.update(ga_rerun_start=count(ga_rerun, "flagged_summary_nodes_start", h12),
+                     ga_rerun=count(ga_rerun, "flagged_summary_nodes", h12))
+        out[f"summary_quality@{h12}"] = n
+    return out
+
+
+def run(host, *, rc_id, prior=(), instrument_fix=None, informational=False):
+    """The whole run; returns the receipt (counts, ids, sha256s and verdicts only). *informational* (opt-in, off by
+    default): P3, P4, P6 and P7 are not read or gated, no bind is captured or replayed, a failed GA check is recorded
+    and not re-run, and the receipt carries bars 3 to 6 only, no verdict, under its own schema: it is never D5.
+    Informational CLI exit 0 means the run did not stop; readers must still read the bars."""
     started = time.monotonic()
-    prior = [p for p in prior if p.get("rc") == rc_id and "verdict" in p]  # A stopped run is not an attempt.
+    host.host_schema = NO_HOST_SCHEMA  # No stage may inherit an expectation without its own P2 PASS.
+    prior = [] if informational else [p for p in prior if p.get("rc") == rc_id and "verdict" in p]  # A stopped run is not an attempt.
     prior_verdicts = [p["verdict"]["raw"] for p in prior]
-    receipt = {"schema": SCHEMA, "rc": rc_id, "attempt": len(prior_verdicts) + 1, "instrument_fix": instrument_fix}
-    refusal = bars.may_run(prior_verdicts, instrument_fix)
+    receipt = {"schema": INFORMATIONAL_SCHEMA if informational else SCHEMA, "rc": rc_id,
+               "instrument_fix": instrument_fix}
+    if informational:
+        receipt["instrument"] = instrument_identity()  # The runner's exact commit and package hash, for readers.
+    else:
+        receipt["attempt"] = len(prior_verdicts) + 1
+    receipt["settings"] = {  # A disclosed fact, never judged (release manager, 2026-11-10); only a UTC time is written.
+        "as_of": _utc_time(getattr(host, "c", {}).get("settings_as_of")),
+        "note": "both arms run the declared reference-settings snapshot taken at as_of, assumed unchanged since"}
+    refusal = None if informational else bars.may_run(prior_verdicts, instrument_fix)
     receipt["preflights"] = steps = {"free_space": {"verdict": "PASS" if host.free_bytes() >= NEED_FREE else "FAIL"}}
     if refusal is None and steps["free_space"]["verdict"] == "PASS":
         steps["P1"] = receipt["pins"] = host.pins()
-        if steps["P1"].get("verdict") == "PASS" and any(
+        if not informational and steps["P1"].get("verdict") == "PASS" and any(
                 p.get("pins", {}).get("rules_sha256") != steps["P1"].get("rules_sha256") for p in prior):  # Spec: the rule code never changes on this rc.
             refusal = "the rule code changed since an earlier attempt on this rc; that applies from the next rc"
-    for name in ("P2", "plan", *PREFLIGHTS):
+    gated = [n for n in PREFLIGHTS if not (informational and n in RECORDED_PREFLIGHTS)]
+    for name in ("P2", "plan", *gated):
         if refusal or any(s.get("verdict") != "PASS" for s in steps.values()):
             break
         if name == "P2":
             steps["P2"] = receipt["snapshot"] = host.snapshot()
+            if steps["P2"].get("verdict") == "PASS":
+                host.host_schema = snapshot_host_schema(host.c["snapshot_pin"], receipt["snapshot"]["pin_sha256"])
         elif name == "plan":
             plan = host.plan(host.clone("plan"))
             receipt["plan"] = {"sha256": planner.plan_sha256(plan), "declaration": planner.declaration(plan)}
@@ -733,13 +1018,15 @@ def run(host, *, rc_id, prior=(), instrument_fix=None):
         else:
             steps[name] = host.preflight(name, plan)
     stopped = refusal or next((k for k, s in steps.items() if s.get("verdict") != "PASS"), None)
-    if stopped or len(steps) != 4 + len(PREFLIGHTS):
+    ready = len(steps) == 4 + len(gated)
+    steps.update({n: {"verdict": NOT_RUN} for n in PREFLIGHTS if n not in gated})
+    if stopped or not ready:
         return {**receipt, "stopped_at": stopped, "wall_s": {"total": round(time.monotonic() - started, 3)}}
     rules, base = host.rules(), host.run_dir / "plan" / "home"
-    arms = {name: run_arm(host, name, host.clone(name), plan, {"RC3/store.db": base / "store.db"})
-            for name in ("rc", "ga")}
+    arms = {name: run_arm(host, name, host.clone(name), plan, {"RC3/store.db": base / "store.db"},
+                          no_binds=informational) for name in ("rc", "ga")}
     ga_rerun = None  # Bar 5: a failed check in the GA arm re-runs that arm once (release manager, 2026-11-07).
-    if bars.failed_checks(arms["ga"]["checks"]):
+    if not informational and bars.failed_checks(arms["ga"]["checks"]):
         ga_rerun = run_arm(host, "ga", host.clone("ga-rerun"), plan, {"RC3/store.db": base / "store.db"})
     snap = host.rows(base)
     unreadable = [a for a in arms if arms[a]["rows"] is None]
@@ -748,36 +1035,55 @@ def run(host, *, rc_id, prior=(), instrument_fix=None):
     tops = {k: max((r[c] for r in snap[k]), default=0) for k, c in (("store", "store_id"), ("host", "id"))}
     new = {a: [r for r in arms[a]["rows"]["store"] if r["store_id"] > tops["store"]] for a in arms}
     binds, hosts = arms["rc"]["binds"], [r for r in arms["rc"]["rows"]["host"] if r["id"] > tops["host"]]
-    host.configure_bar1(rc_rows=new["rc"], host_rows=hosts, snapshot_store=base / "store.db",  # the plan clone's
-                        window_start=max((b["t0_at"] for b in binds), default=None),
-                        bind_receipts=[b["receipt"] for b in binds if isinstance(b["receipt"], dict)])
-    results = {
+    if not informational:  # Bars 1 and 2 judge binds and copies, which the informational check never makes.
+        host.configure_bar1(rc_rows=new["rc"], host_rows=hosts, snapshot_store=base / "store.db",  # plan clone's
+                            window_start=max((b["t0_at"] for b in binds), default=None),
+                            bind_receipts=[b["receipt"] for b in binds if isinstance(b["receipt"], dict)])
+    results = {} if informational else {
         # GA rows unreadable: GA's class-3 allowance is unknown, so it is set to the rc's own rows (never exceeded);
         # a lost or settled unassigned row still fails, and the class-3 judgment is left INCONCLUSIVE below.
         "bar1": bars.bar1(new["rc"], hosts, snap["store"] + snap["host"],
                           new["rc"] if "ga" in unreadable else new["ga"], binds,
                           {b["bind"]: b["bar2"]["verdict"] for b in binds}, rules["identity"], rules["credits"],
                           missing_receipts=[b["bind"] for b in binds if not isinstance(b["receipt"], dict)]),
-        "bar2": bars.bar2([b["bar2"] for b in binds]),
+        "bar2": bars.bar2([b["bar2"] for b in binds])}
+    results.update({
         "bar3": bars.bar3(snap["store"], arms["rc"]["rows"]["store"], rules["identity"]),
-        "bar4": bars.bar4(arms["rc"]["logs"], arms["ga"]["logs"], arms["rc"]["roots"], arms["ga"]["roots"]),
-        "bar5": bars.bar5(arms["rc"]["checks"], arms["ga"]["checks"], ga_rerun and ga_rerun["checks"],
-                          bool(ga_rerun) and bars.workload_items(ga_rerun["workload"])["turns_completed"]),
-        "bar6": bars.bar6({a: arms[a]["workload"] for a in arms})}
+        "bar4": {**bars.bar4(arms["rc"]["logs"], arms["ga"]["logs"], arms["rc"]["roots"], arms["ga"]["roots"]),
+                 "raw_counts_note": "raw counts include each occurrence in each sink the runner read; "
+                                    "an event copied to multiple sinks is counted in each sink, with no fixed multiplier; "
+                                    "the verdict compares the arms"},
+        "bar5": {**bars.bar5(arms["rc"]["checks"], arms["ga"]["checks"], ga_rerun and ga_rerun["checks"],
+                             bool(ga_rerun) and bars.workload_items(ga_rerun["workload"])["turns_completed"],
+                             inherited=inherited_flags(plan, arms, ga_rerun),
+                             ga_turns_complete=bars.workload_items(arms["ga"]["workload"])["turns_completed"]),
+                 **({"ga_rerun_note": "informational mode records GA failures without re-running"} if informational else {}),
+                 "flagged_summary_nodes": {  # Per driven session: at the start, and in each arm at its end (#2471).
+                     "start": _keyed({c["session_id"]: c.get("flagged_summary_nodes") for c in plan["conversations"]}),
+                     **{a: arms[a]["flagged_summary_nodes"] for a in arms}}},
+        "bar6": bars.bar6({a: arms[a]["workload"] for a in arms})})
     if "rc" in unreadable:  # Bars 1 and 3 judge the rc's rows: without them neither can pass or fail.
-        for bar in ("bar1", "bar3"):
+        for bar in ("bar3",) if informational else ("bar1", "bar3"):
             results[bar] = {"verdict": bars.INCONCLUSIVE, "rows_unreadable": unreadable}
-    elif unreadable:  # Only GA's rows: bar 3 never reads them, and an rc failure bar 1 finds without GA stands.
+    elif unreadable and not informational:  # Only GA's rows: bar 3 never reads them, and an rc failure bar 1 finds without GA stands.
         verdict = bars.FAIL if results["bar1"]["verdict"] == bars.FAIL else bars.INCONCLUSIVE
         results["bar1"] = {**results["bar1"], "verdict": verdict, "rows_unreadable": unreadable}
+    if not informational:  # Release manager, 2026-11-07: recorded, not changed (the K6 rule is frozen).
+        results["bar1"]["known_risk"] = (
+            "class 3's GA allowance matches rows by content identity across the arms; a tool output that names its"
+            " arm's home path differs between the arms there, so such a leftover can show as over GA (a false FAIL,"
+            " never a false PASS); the fix would be path parity in the runner")
+    private = {a: _private_arm(arms[a]["provider"], arms[a]["routing"]) for a in arms}
     receipt.update(
-        arms={a: {**{k: arms[a][k] for k in ("workload", "egress", "provider", "doctor_not_exercised", "cron_paused", "routing")},
+        arms={a: {**{k: arms[a][k] for k in ("workload", "egress", "doctor_not_exercised", "cron_paused")},
+                  "provider": private[a][0], "routing": private[a][1],
                   "checks": bars.check_counts(arms[a]["checks"])} for a in arms},
-        ga_rerun=ga_rerun and {**{k: ga_rerun[k] for k in ("workload", "egress", "provider", "wall_s",
+        ga_rerun=ga_rerun and {**{k: ga_rerun[k] for k in ("workload", "egress", "wall_s",
                                                          "doctor_not_exercised", "cron_paused")},
+                               "provider": _private_arm(ga_rerun["provider"])[0],
                                "checks": bars.check_counts(ga_rerun["checks"])},
         binds=[{k: v for k, v in b.items() if k not in ("dup_store_ids", "receipt")} for b in binds], bars=results,
-        verdict=bars.verdict(results, prior_verdicts),
+        **({} if informational else {"verdict": bars.verdict(results, prior_verdicts)}),
         wall_s={**{a: arms[a]["wall_s"] for a in arms}, "total": round(time.monotonic() - started, 3)})
     return receipt
 
@@ -790,12 +1096,19 @@ def main(argv=None):
     parser.add_argument("--rc-id", required=True, help="the rc under test (tag or commit)")
     parser.add_argument("--prior-receipt", action="append", default=[], help="an earlier receipt for this rc")
     parser.add_argument("--instrument-fix", help="the reviewed instrument fix, after an instrument defect")
+    parser.add_argument("--informational", action="store_true",
+                        help="an informational real-store check, never D5: no P3/P4/P6/P7 gate, no binds, bars 3-6 only")
     args = parser.parse_args(argv)
     config = {**json.loads(Path(args.config).read_text(encoding="utf-8")), "instrument_dir": args.instrument_dir}
     prior = [json.loads(Path(p).read_text(encoding="utf-8")) for p in args.prior_receipt]
-    receipt = run(LocalHost(config, args.run_dir), rc_id=args.rc_id, prior=prior, instrument_fix=args.instrument_fix)
-    with (Path(args.run_dir) / "d5-clone-receipt.json").open("x", encoding="utf-8") as out:
+    receipt = run(LocalHost(config, outside_package(args.run_dir)), rc_id=args.rc_id, prior=prior,
+                  instrument_fix=args.instrument_fix, informational=args.informational)
+    name = "informational-receipt.json" if args.informational else "d5-clone-receipt.json"
+    with (Path(args.run_dir) / name).open("x", encoding="utf-8") as out:
         json.dump(receipt, out, sort_keys=True, indent=2)
+    if args.informational:
+        print(json.dumps({"schema": receipt["schema"], "stopped_at": receipt.get("stopped_at")}))
+        return 2 if "stopped_at" in receipt else 0
     print(json.dumps({"verdict": receipt.get("verdict"), "stopped_at": receipt.get("stopped_at")}))
     return 0 if "verdict" in receipt else 2
 

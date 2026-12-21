@@ -6,7 +6,7 @@ from itertools import zip_longest
 
 import pytest
 
-from hermes_lcm import compaction, leaf_prep
+from hermes_lcm import compaction, host_uid_emit, leaf_prep
 from hermes_lcm import engine as engine_module
 from hermes_lcm.tokens import count_messages_tokens
 from tests.test_787_slice1_background_leaf_prep import (
@@ -96,6 +96,20 @@ def test_two_slow_condensations_leave_no_call_budget_but_three_leaves_publish(
     route = engine._primary_summary_route()
     assert engine._foreground_estimates.calls == {**samples_before, route: [25] * 7 + [40]}
     assert result != view
+
+
+def test_priority_promotes_before_condensation_without_a_system_row(sweep, monkeypatch, provider, clock, _isolated):
+    engine = sweep()
+    view = _view(110)[1:]
+    chain = _prepare(engine, view, 3)
+    events = _trace(monkeypatch, provider, clock, seconds=(25, 40))
+    _seed_estimate(engine, 25)
+
+    engine.compress(view, current_tokens=55_000)
+
+    assert _isolated.counters["promoted"] == 3
+    assert _frontier(engine) == chain[-1].covered_end
+    assert events == ["promote", "promote", "promote", "condense", "condense"]
 
 
 def test_no_ready_chain_keeps_base_calls_and_result(sweep, monkeypatch, provider, clock):
@@ -378,9 +392,14 @@ def _lock_condensation(engine, monkeypatch, events):
     monkeypatch.setattr(engine, "_condense_summary_nodes", lock)
 
 
+@pytest.mark.parametrize("host_uid_capable", [False, True], ids=["stub-host", "uid-host"])
 def test_pre_leaf_condensation_lock_returns_published_leaves_with_their_prefix(
-    sweep, monkeypatch, provider, clock, lock_uid_mode,
+    sweep, monkeypatch, provider, clock, lock_uid_mode, host_uid_capable,
 ):
+    monkeypatch.setattr(host_uid_emit, "_host_uid_capability", host_uid_capable)
+    # Separate test homes should emit the same summary UID for this comparison.
+    monkeypatch.setattr(engine_module.LCMEngine, "_host_uid_lineage_key",
+                        lambda self, *args, **kwargs: ("lock-test-lineage", None))
     view = _view(35)
     for i, row in enumerate(view[1:], start=1):
         row["message_uid"] = f"raw-{i}"

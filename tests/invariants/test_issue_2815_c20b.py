@@ -84,10 +84,8 @@ def _early_exit(home, monkeypatch, mode, exit_case):
 
         def admit(state, leaf, passes, step_done):
             if exit_case == "sweep":
-                state.sweep_deadline = 0
-                # Since the #3050 port the sweep's step checks read budget.step_deadline (t0 + hard while no
-                # catch-up is open, the value sweep_deadline holds), so the expired deadline is set there too.
-                fault.setattr(type(state.budget), "step_deadline", property(lambda budget: 0.0))
+                # Main reads the foreground budget's deadline at this exit.
+                fault.setattr(state.budget, "t0", -state.budget.hard)
             if exit_case == "foreground":
                 state.budget.progress = "condensation"
 
@@ -98,7 +96,7 @@ def _early_exit(home, monkeypatch, mode, exit_case):
 
             def clock(step, started):
                 now = step_done(step, started)
-                return state.sweep_deadline if step == exit_case else now
+                return state.budget.step_deadline if step == exit_case else now
 
             out = admit_leaf(state, leaf, passes, clock)
             admitted.append((passes, out[0], state.sweep_stop_reason))

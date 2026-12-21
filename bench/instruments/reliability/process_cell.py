@@ -15,17 +15,21 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
 import signal
 import sqlite3
+import tempfile
 import time
 from pathlib import Path
 
 from bench.instruments.reliability import acp_driver as AD, cells as C, fake_provider as FP, plugin_tree, probe as P1
 from bench.instruments.reliability import run_matrix as RM, stop_turn
+from bench.instruments.reliability import reply_fault as RF
 from bench.instruments.reliability.scorers import continuity
+from bench.tools import hoststat
 
 OBSERVER = Path(__file__).with_name("observer")
 SANDBOX_EXEC = "/usr/bin/sandbox-exec"
@@ -34,7 +38,7 @@ SANDBOX = ('(version 1)(allow default)(deny network-outbound)(allow network-outb
 FAKE_KEY = "rel-fake-key-not-a-secret"
 PROCESS_FAULTS = {"acp-process": {"crash_after_compaction_before_reply", "cancel_then_retry",
                                    "crash_after_rotation_before_child_row", "clean_exit_before_turn", "p8_inject",
-                                   "forced_compaction_then_turn"}}
+                                   "forced_compaction_then_turn", RF.KIND}}
 # R2-only: the main route over the Anthropic Messages API (a ``/anthropic`` base path selects the anthropic_messages
 # transport, hermes_cli/runtime_provider.py _detect_api_mode_for_url); the #550 class.
 R2_CELLS = [C.cell("stop-after-tool/no-retry/in-place", [1623], in_place=True, turns=2, repeat=1,
@@ -48,6 +52,8 @@ R2_CELLS = [C.cell("stop-after-tool/no-retry/in-place", [1623], in_place=True, t
 # #659 probes: selected by an explicit --cells pattern only (cells.select opt_in), so --cells all, the nightly matrix and
 # ci.expected_cells are unchanged.
 R2_PROBE_CELLS = C.probe_cells()
+# #2624: opt-in held-fault controls, selected the same way (explicit --cells pattern only).
+R2_CONTROL_CELLS = [C.held_tool_cell("tool-loop", in_place=True)]
 # #659: the only probe class with a declared bar (the host rebuilds its system prompt at every commit).
 PROBE_BARS = {"host-instruction": 1.0, "host-instruction-rebuild": 1.0}
 # gateway-process: why no local platform can drive an R1 gateway cell, cited per host at run time.
@@ -64,6 +70,14 @@ def graceful_exit(returncode: int | None, killed: bool, sent_term: bool) -> bool
     within the shutdown grace (-SIGTERM, how a service manager stops a gateway). A SIGKILL escalation, a SIGTERM from
     anywhere else (the host had already ended before close()) or any other code is not clean."""
     return not killed and (returncode == 0 or (returncode == -signal.SIGTERM and sent_term))
+
+
+def viewer_only(src: str) -> str | None:
+    """Newer hosts run the agent and the plugin in a gateway daemon; ``hermes-acp`` only shows it."""
+    line = cite_all(src, {"viewer": ("acp_adapter/server.py", "return GatewayACPAgent()")})["viewer"]
+    return line and (f"hermes-acp is only a viewer at this host sha ({line}): the agent runs in a gateway daemon, "
+                     "which this transport neither kills at a crash nor ends after the cell")
+
 
 def gateway_unsupported(src: str) -> str:
     c = cite_all(src, GATEWAY_ANCHORS)
@@ -148,14 +162,7 @@ def reply_text(cell: dict, prefix: str, t: int) -> str:
 
 
 def cite_all(src: str, anchors: dict = P1.ANCHORS) -> dict:
-    out = {}
-    for key, (rel, needle) in anchors.items():
-        try:
-            lines = (Path(src) / rel).read_text(encoding="utf-8").splitlines()
-        except OSError:
-            lines = []
-        out[key] = next((f"{rel}:{i}" for i, line in enumerate(lines, 1) if needle in line), None)
-    return out
+    return {key: P1.cite(key, src, anchors) for key in anchors}
 
 
 class Scenario:
@@ -212,6 +219,10 @@ class Scenario:
             return {"content": "ok", "log": {"unexpected": True}}
         step, st["step"] = st["step"], st["step"] + 1
         log = {"turn": t, "kind": st["kind"], "step": step}
+        if (st["phase"] == "A" and step >= 1 and getattr(run, "reply_fault", None) is not None
+                and run.reply_fault.fault.get("at") == "tool_results" and run.reply_fault.fault["turn"] == t):
+            run.event(turn=t, event="reply_fault_hold", tag=f"T{t:02d}", step=step, session_prefix="T")
+            return {"hold_until_killed": True, "log": log}
         if run.crash_due(t):
             return {"hold_until_killed": True, "on_hold": lambda: run.crash(t), "log": log}
         groups = self.plan(t)
@@ -227,9 +238,20 @@ class Scenario:
                           expect=c.get("expect") or {})
                 run.event(turn=t, event="tool_call", name=c["name"], session_prefix="T")
                 calls.append({"id": cid, "name": c["name"], "arguments": json.dumps(args)})
+            fault = next((f for f in self.cell["faults"] if f["kind"] == RF.KIND
+                          and f.get("at") == "tool_results" and f["turn"] == t), None)
+            if fault and st["phase"] == "A" and step == 0 and run.reply_fault is None and RF.KIND not in run.fired:
+                run.reply_fault = held = RF.HeldReply(run, fault, [c["id"] for c in calls])
+                extra.update(before_release=held.before_release, after_release=held.after_release,
+                             release_failed=held.release_failed)
             return {"tool_calls": calls, "log": log, **extra}
         text = reply_text(self.cell, "T", t)
         run.event(turn=t, event="emit", tag=f"T{t:02d}", text=text)
+        fault = next((f for f in self.cell["faults"] if f["kind"] == RF.KIND and f["turn"] == t and not f.get("at")), None)
+        if fault and st["phase"] == "A" and run.reply_fault is None and RF.KIND not in run.fired:
+            run.reply_fault = held = RF.HeldReply(run, fault, text)
+            extra.update(before_release=held.before_release, after_release=held.after_release,
+                         release_failed=held.release_failed)
         return {"content": text, "log": log, **extra}
 
 
@@ -247,6 +269,7 @@ class ProcessCell:
         self.transcript, self.proc, self.sid, self.text_tag = d / "transcript.jsonl", None, None, None
         self.phase, self.log_mark, self.fired, self.backlog_log, self.last_turn = "A", 0, set(), [], 0
         self.scenario, self.carriers, self.rewritten = Scenario(self), None, False
+        self.reply_fault = None
         self.provider = FP.FakeProvider(d / "provider-requests.jsonl", main=self.scenario.main,
                                         usage_scale=float(cell["assistant"].get("usage_scale", 1.0)),
                                         continuity_context=self.continuity_context)
@@ -282,7 +305,8 @@ class ProcessCell:
             append(self.d / "observer.jsonl", {"phase": self.phase, "ts": time.time(), "kind": "probe_rewrite", "turn": t})
 
     def fire(self, kind: str, turn: int, **extra) -> None:
-        append(self.d / "faults-fired.jsonl", {"kind": kind, "phase": self.phase, "turn": turn})
+        append(self.d / "faults-fired.jsonl", {"kind": kind, "phase": self.phase, "turn": turn,
+                                              **(extra if kind == RF.KIND else {})})
         self.fired.add(kind)
         self.event(turn=turn, event="crash" if kind.startswith("crash") else kind, fault=kind, session_prefix="T",
                    host_commits=self.host_log()[self.log_mark:].count(P1.COMMITTED), **extra)
@@ -320,6 +344,8 @@ class ProcessCell:
         env = {"HOME": str(self.scratch / "home"), "PATH": "/usr/bin:/bin", "HERMES_HOME": str(self.home),
                "TMPDIR": str(self.scratch / "home"), "PYTHONDONTWRITEBYTECODE": "1", "PYTHONPYCACHEPREFIX": str(self.d / "pycache"), "PYTHONUNBUFFERED": "1",
                "PYTHONPATH": str(OBSERVER), "REL_OBSERVER_DIR": str(self.d), "REL_PHASE": self.phase,
+               # Newer hosts fetch plugins in the background at start: the sink would report it as a leak.
+               "HERMES_DISABLE_LAZY_INSTALLS": "1",
                "HERMES_ACP_SKIP_CONFIGURED_MCP": "1", "NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost",
                "LCM_SUMMARY_MODEL": "rel/lcm-summary",
                # Time compression: a cell runs 60 turns in ~20 s, which trips the per-window summary spend guard
@@ -358,12 +384,24 @@ class ProcessCell:
             else None
         if killer:  # --kill-after-rotation: SIGKILL while the rotated child session has no lcm rows yet
             killer.start()
+        err = None
         try:
             answer, stop = self.proc.prompt(self.sid, text, self.budget())
+        except BaseException as exc:
+            err = exc
+            raise
         finally:
             if killer:
                 killer.stop.set()
                 killer.join()
+            held = self.reply_fault
+            if held and self.phase == "A" and held.fault["turn"] == t:
+                if not held.done.wait(15):
+                    held.invalid("completion timeout")
+                if err is not None and not isinstance(err, AD.ProcessGone):
+                    held.invalid("prompt error: " + type(err).__name__)
+                elif self.proc.killed and RF.KIND in self.fired:
+                    raise AD.ProcessGone("held-reply fault killed host")
         self.event(turn=t, event="acp_response", tag=f"T{t:02d}", stop_reason=stop, chars=len(answer))
         self.wait_for_child(t)
         return stop
@@ -405,15 +443,36 @@ class ProcessCell:
         return {**last, "attempts": attempts, "conflicts": conflicts, "published": published,
                 "outcome": "published" if published else "failed" if failed else "inconclusive"}
 
+    def initialize_host(self) -> None:
+        stderr = self.d / f"host-{self.phase}.stderr"
+        offset = stderr.stat().st_size if stderr.exists() else 0
+        self.proc = AD.AcpProcess(self.argv(), self.env(), self.work, stderr)
+        try:
+            self.proc.initialize(self.budget())
+        except AD.ProcessGone:
+            with stderr.open("rb") as stream:
+                stream.seek(offset)
+                startup = stream.read().decode(errors="replace")
+            if "protocol packages are missing" not in startup:
+                raise
+            # Retry only this startup failure. No turn or plugin code has run.
+            self.proc.close()
+            self.proc = None
+            detail = next((line for line in startup.splitlines() if line.startswith("Details:")), "")
+            self.host_start_retries.append(detail)
+            self.proc = AD.AcpProcess(self.argv(), self.env(), self.work, stderr)
+            self.proc.initialize(self.budget())
+
     def run_phase(self, first: int) -> dict:
         self.first = first
+        self.proc = None
+        self.host_start_retries = []
         self.deadline = time.monotonic() + self.phase_timeout if self.phase_timeout else None
         if self.cell.get("stop_after_tool"):
             return stop_turn.phase(self, first)
-        self.proc = AD.AcpProcess(self.argv(), self.env(), self.work, self.d / f"host-{self.phase}.stderr")
         closed = False
         try:
-            self.proc.initialize(self.budget())
+            self.initialize_host()
             if self.phase == "A":
                 self.sid = self.proc.new_session(self.files, self.budget())
             else:  # ACP _restore: the stable ACP id, restored from state.db by the fresh process
@@ -445,6 +504,10 @@ class ProcessCell:
             self.budget()  # work after the last request may have crossed the deadline: never a late "done"
             return {"exit": "done", "next_turn": None, **({"final_check": final} if final else {})}
         except AD.ProcessGone as exc:
+            if self.reply_fault and self.phase == "A" and self.proc.killed:
+                if not self.reply_fault.done.wait(15):
+                    self.reply_fault.invalid("completion timeout")
+                    return {"exit": "error", "reason": "reply-held fault completion timeout; restart withheld"}
             if self.proc.killed and any(k.startswith("crash") for k in self.fired):
                 if self.deadline is not None and time.monotonic() >= self.deadline:
                     return {"exit": "error", "reason": f"PhaseDeadline: phase {self.phase} exceeded its "
@@ -457,9 +520,12 @@ class ProcessCell:
                 exc = PhaseDeadline(f"phase {self.phase} exceeded its {self.phase_timeout}s deadline ({exc})")
             return {"exit": "error", "reason": f"{f'{type(exc).__name__}: {exc}'[:280]}; stderr: {self.stderr_tail(150)}"}
         finally:
-            if not closed:
+            if self.proc is not None and not closed:
                 rc = self.proc.close()
-            self.event(event="host_exit", returncode=rc, killed=self.proc.killed)
+            if self.reply_fault and self.phase == "A" and not self.reply_fault.done.wait(15):
+                self.reply_fault.invalid("completion timeout")
+            if self.proc is not None:
+                self.event(event="host_exit", returncode=rc, killed=self.proc.killed)
 
     def low_backlog(self, last_turn: int) -> bool:
         return P1.backlog_low(self.d, last_turn, self.backlog_log)
@@ -477,6 +543,7 @@ class ProcessCell:
         prov = next((n["provenance"] for n in reversed(notes) if n["kind"] == "counters" and n.get("provenance")), None)
         log = self.host_log()
         rec = {"phase": self.phase, "start_turn": first, "transport": self.transport, "acp_session": self.sid,
+               "host_start_retries": getattr(self, "host_start_retries", []),
                "citations": cite_all(self.host["src"]),
                "p8": next((n["p8"] for n in reversed(notes) if "p8" in n), {"supported": False}),
                "counters": snap.get("counters") or {"compacted_turns": [], "failed": [], "orphan_drops": 0, "native_max": 0},
@@ -499,7 +566,8 @@ RECEIVE_START_SLACK_NS = 1_000_000_000
 def accounting(d: Path, events: list[dict]) -> dict:
     """The provider log is the complete request set. Every distinct request is a model-role completion, a
     ``/models`` catalog read, or unexpected (an unrouted path/method or an unknown role: the cell ERRORs). Each main
-    request is exactly one scripted step (a reply, a tool-call step, a crash hold or an unexpected main request)."""
+    request is exactly one scripted step (a reply, a tool-call step, a crash/reply-fault hold or an unexpected main
+    request)."""
     reqs = read_jsonl(d / "provider-requests.jsonl")
     by_role, by_route, unexpected, truncated = {}, {}, [], []
     for r in {r["rid"]: r for r in reqs}.values():
@@ -515,6 +583,7 @@ def accounting(d: Path, events: list[dict]) -> dict:
     implied = {"emit": sum(1 for e in events if e["event"] == "emit"),
                "tool_steps": len({(e["phase"], e["id"].rsplit("_", 1)[0]) for e in events if e["event"] == "tool_issue"}),
                "crash_holds": sum(1 for e in events if e.get("fault") == "crash_after_compaction_before_reply"),
+               "reply_fault_holds": sum(1 for e in events if e["event"] == "reply_fault_hold"),
                "child_emit": sum(1 for e in events if e["event"] == "child_emit"),
                "unexpected": len({r["rid"] for r in reqs if r.get("unexpected")})}
     kills = sorted(e["kill_monotonic_ns"] for e in events
@@ -598,9 +667,23 @@ def run_cell_process(cell: dict, host_name: str, host: dict, plugin: dict, out: 
     d.mkdir(parents=True)
     rec = {"cell": cell["id"], "transport": transport, "host": host_name, "host_sha": host["sha"], "plugin_ref": plugin["ref"],
            "plugin_sha": plugin["sha"], "targets": cell["targets"], "dir": str(d), "host_identity": identity}
+    run, last = None, {}
 
     def done(**fields):
         rec.update(fields)
+        if run and any(f["kind"] == RF.KIND for f in cell["faults"]):
+            if run.reply_fault:
+                run.reply_fault.verdict(rec, last.get("exit") if run.phase == "B" else None)
+                # Enrich the original crash records once restart_exit and post-kill checks are known.
+                for name in ("faults-fired.jsonl", "transcript.jsonl"):
+                    path = d / name
+                    rows = read_jsonl(path)
+                    if rows:
+                        path.write_text("".join(json.dumps({**row, **rec["reply_fault"]} if
+                            row.get("fault", row.get("kind")) == RF.KIND else row) + "\n" for row in rows))
+            else:
+                RF.invalid_verdict(rec, "trigger never armed")
+                rec["reply_fault"] = {"valid": False, "invalid_reason": "trigger never armed"}
         (d / "verdict.json").write_text(json.dumps(rec, indent=1, default=str))
         return rec
     if not identity or "error" in identity:  # before anything reads or runs the host tree
@@ -609,6 +692,8 @@ def run_cell_process(cell: dict, host_name: str, host: dict, plugin: dict, out: 
         return done(verdict="UNSUPPORTED", reason=why)
     if transport == "gateway-process":
         return done(verdict="UNSUPPORTED", reason=gateway_unsupported(host["src"]))
+    if why := viewer_only(host["src"]):
+        return done(verdict="UNSUPPORTED", reason=why)
     if cell.get("api") == "anthropic" and not has_dist(host["python"], "anthropic"):
         return done(verdict="UNSUPPORTED", reason="the host venv has no anthropic SDK (hermes-agent[anthropic] not installed)")
     s = RM.scratch_dir(scratch_root)
@@ -633,6 +718,7 @@ def run_cell_process(cell: dict, host_name: str, host: dict, plugin: dict, out: 
         (home / "config.yaml").write_text(config_yaml(cell, plugin, run.provider.base_url))
         (d / "cell.json").write_text(json.dumps({**cell, "plugin": plugin, "host": host_name, "host_src": host["src"],
                                                  "host_python": host["python"], "transport": transport}, indent=1))
+        host_before = hoststat.snapshot()
         started, first, last, phases = time.time(), 1, {}, []
         try:
             for phase in RM.PHASES:
@@ -660,7 +746,18 @@ def run_cell_process(cell: dict, host_name: str, host: dict, plugin: dict, out: 
         network = [n for r in records for n in r.get("network_attempts", [])] + read_jsonl(d / "proxy-attempts.jsonl")
         prov = [v for r in records for v in ((r.get("provenance") or {}).get("violations") or [])]
         observer = [n for r in records for n in r.get("observer_errors", [])]
-        rec.update(phases=phases, wall_s=round(time.time() - started, 1), acp_session=run.sid, accounting=acct,
+        wall_s = round(time.time() - started, 1)
+        host_delta = hoststat.delta(host_before, hoststat.snapshot())
+        cell_path = d / "cell.json"
+        try:
+            with tempfile.NamedTemporaryFile(mode="w", dir=d, prefix=".cell.json.", delete=False) as receipt:
+                receipt.write(json.dumps({**json.loads(cell_path.read_text()), "host_stats": host_delta}, indent=1))
+            os.chmod(receipt.name, cell_path.stat().st_mode & 0o7777)  # keep the receipt's mode (a temp file is 0600)
+            os.replace(receipt.name, cell_path)
+        except OSError as exc:
+            logging.getLogger(__name__).warning("host_stats receipt rewrite failed: %s", exc)
+        rec.update(phases=phases, wall_s=wall_s, host_stats=host_delta, acp_session=run.sid, accounting=acct,
+                   host_start_retries=sum(len(r.get("host_start_retries", [])) for r in records),
                    citations=records[0]["citations"] if records else {}, sandbox=os.path.exists(SANDBOX_EXEC))
         rec["continuity"] = continuity.score_dir(cell, d)
         if network:  # stop condition: a host process tried to leave localhost
@@ -676,6 +773,13 @@ def run_cell_process(cell: dict, host_name: str, host: dict, plugin: dict, out: 
             return done(verdict="ERROR", reason=f"provider request log does not account for the transcript: {acct}")
         if cell.get("stop_after_tool"):
             return done(**stop_turn.score(run, last))
+        if any(f["kind"] == RF.KIND for f in cell["faults"]) and last.get("exit") == "error":
+            return done(verdict="ERROR", reason=last.get("reason") or str(last))
+        if run.reply_fault:
+            if not run.reply_fault.record["valid"] or run.phase != "B" or last.get("exit") != "done":
+                return done()
+        elif any(f["kind"] == RF.KIND for f in cell["faults"]):
+            return done()
         run.fired.update(n["kind"] for n in read_jsonl(d / "faults-fired.jsonl"))
         rec.update(RM.verdict_fields({**cell, "chat_root": run.sid, "transport": transport}, d, last, run.fired, rec["citations"], backup_errors,
                                      s / "db"))

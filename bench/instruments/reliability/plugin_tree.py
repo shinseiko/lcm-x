@@ -84,8 +84,9 @@ def recovery_prefixes(tree: Path) -> tuple[str, ...]:
 
 def carrier_markers(tree: Path) -> tuple[re.Pattern, tuple[str, ...]]:
     """The plugin's OWN generated-carrier markers at this tree: ``_LCM_SUMMARY_PART_HEADER_RE`` (the
-    ``[Recent|Session Arc|Durable|Depth-N Summary (dN, node N)]`` part header its carrier detection verifies) and every
-    ``_PRESERVED_*_PREFIX`` string constant in engine.py/reconcile.py (objective/todo carriers). Raises if absent."""
+    ``[Recent|Session Arc|Durable|Depth-N Summary (dN, node N)]`` part header its carrier detection verifies), read from
+    engine.py, reconcile.py and, when the tree has it, summary_prefix.py (v0.30.4 moved the header there), and every
+    ``_PRESERVED_*_PREFIX`` string constant in those files (objective/todo carriers). Raises if absent."""
     header, prefixes = None, []
     for name in ("engine.py", "reconcile.py", "summary_prefix.py"):
         path = Path(tree) / name

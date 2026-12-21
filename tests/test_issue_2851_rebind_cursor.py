@@ -28,7 +28,7 @@ FIRST_ROWS = {
 CURSOR_WRITERS = {
     "leaf-gap": "_finish_with_leaf",
     "no-leaf-gap": "_finish_without_leaf",
-    "stub-first-gap": "_finalize_stub_first_exit",  # The port split the stub-first exit.
+    "stub-first-gap": "_finalize_stub_first_exit",
     "nonempty-gap": "_finish_with_leaf",
     "reset-gap": "_finish_with_leaf",
 }
@@ -424,10 +424,10 @@ def test_rebind_after_condensation_check(tmp_path, monkeypatch):
 
 
 @pytest.mark.issue(2865)
-@pytest.mark.xfail(strict=True, raises=_LeakedBindingState, reason=(
-    "issue 2865, item 1: a switch between condensation's binding check and its node insert; same on main"
-))
 def test_condensed_node_keeps_its_source_session(tmp_path, monkeypatch):
+    # Issue 2865, item 1: a session switch between condensation's binding check and its node insert. This was an
+    # expected failure on main; the condensation publication fence (#2938) rejects a source that moved to another
+    # session, so no node in the new session claims the old session's leaves.
     raced = _exercise(tmp_path / "rebound", monkeypatch, "condensation-gap", "user-unstamped", grow=True)
     old_leaves = set(raced["a_leaf_ids"])
     foreign_nodes = [
@@ -476,13 +476,13 @@ def test_rebind_inside_trimming_survival_fit(tmp_path, monkeypatch, first, uid_m
 def test_rebind_before_cursor_write(tmp_path, monkeypatch, where, uid_mode, expected_cursors, status):
     raced, control = _assert_gap_rows(tmp_path, monkeypatch, where, uid_mode=uid_mode)
     start = 2 if where == "nonempty-gap" else 0
-    assert raced["cursor"] == (start, expected_cursors[uid_mode == "on"])
     assert control["cursor"] == (start, start)
     assert raced["b_status"] == status
     assert raced["b_frontier_after"].needs_reconcile is True
     assert raced["returned_original"]
     if where == "reset-gap":
         assert raced["a_before"] == raced["a_before_successor_ingest"] == raced["a_after"]
+    assert raced["cursor"] == (start, expected_cursors[uid_mode == "on"])
 
 
 @pytest.mark.issue(2865)
@@ -549,8 +549,9 @@ def test_shutdown_with_a_switch_after_the_pass_matches_main(tmp_path, monkeypatc
             engine._compaction_closing = False
         assert recognition == [uid_mode == "on"]
         assert returned is caller_view
-        assert (engine._session_id, engine._last_compression_status, engine._last_compression_noop_reason,
-                engine._ingest_cursor, engine._ingest_cursor_needs_reconcile) == expected
         assert [record.message for record in caplog.records if record.message == STOP] == [STOP]
+        observed = (engine._session_id, engine._last_compression_status, engine._last_compression_noop_reason,
+                    engine._ingest_cursor, engine._ingest_cursor_needs_reconcile)
+        assert observed == expected
     finally:
         engine.shutdown()

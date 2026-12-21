@@ -159,10 +159,11 @@ def test_overflow_cell_restart_and_bars_contract():
         assert c["faults"][1] == {"kind": "crash_after_compaction_before_reply", "after_status": "overflow_recovery", "offset": 1}
         assert c["faults"][2] == {"kind": "clean_exit_before_turn", "after_restart": 1}
         assert set(c["lcm_env"]) == set(cells.tight(c["window"]))
-    assert cells.ISSUES[534] == (("B1", "B2"), "")
     assert cells.ISSUES[1505][0] == ("B1", "B2")
-    assert cells.ISSUES[1508][0] == ("B1", "B2")
-    assert cells.ISSUE_HOSTS[1508] == ("ref-", "floor-", "upstream-main")
+    # #3586: #534 and #1508 were declared only on retired hosts, so they declare nothing on any host (open #1508 stays
+    # in ISSUES with no bars).
+    assert 534 not in cells.ISSUES and 534 in cells.UNDECLARED_TARGETS and cells.ISSUES[1508][0] == ()
+    assert not {534, 1508} & set(cells.ISSUE_HOSTS)
 
 
 @pytest.mark.parametrize("stored_result,verdict", [("real host result", "PASS"), ("wrong result", "FAIL")])
@@ -363,9 +364,11 @@ def sha(text):
     return hashlib.sha256(text.encode()).hexdigest()
 
 
-# floor-0.21.3 (345cd2b0): after a post-tool compaction the request copy carries the host's dangling-tail notice in
+# 0.21.4 (d337b736): after a post-tool compaction the request copy carries the host's dangling-tail notice in
 # place of this turn's live results; the host persists the dispatched result (tool_calls.bind wire_notices).
-FLOOR_SHA, REF_SHA = "345cd2b057a452236de401d3534b8502a7465e8d", "f97608f178d1ffeca59860195ab7da295f7c8e5f"
+# The 0.21.3 floor pin (345cd2b0) left the licensed set with the Hermes 1.0.3 floor (#3586).
+NO_REANCHOR_SHA, FLOOR_SHA = "d337b736aa1e8ebecfab043842d13e4a2d2f48a3", "345cd2b057a452236de401d3534b8502a7465e8d"
+REF_SHA = "f97608f178d1ffeca59860195ab7da295f7c8e5f"
 
 
 @pytest.mark.parametrize("flagged,dispatch_sha,stored,verdict,licensed,dispatch_ok,lost", [
@@ -378,7 +381,7 @@ FLOOR_SHA, REF_SHA = "345cd2b057a452236de401d3534b8502a7465e8d", "f97608f178d1ff
     (True, True, ("r0", "r1"), "FAIL", 2, True, True),  # a licensed call whose stored row is lost still fails
 ])
 def test_b2_scores_the_dispatched_result_behind_a_host_wire_notice(tmp_path, flagged, dispatch_sha, stored, verdict, licensed,
-                                                                  dispatch_ok, lost, host_sha=FLOOR_SHA):
+                                                                  dispatch_ok, lost, host_sha=NO_REANCHOR_SHA):
     events, rows, kw = tool_cell()
     for e in events:
         k = e.get("id", "")[-1:]
@@ -399,9 +402,10 @@ def test_b2_scores_the_dispatched_result_behind_a_host_wire_notice(tmp_path, fla
         assert "B2" not in out["failed_bars"], out["failed_bars"]
 
 
-@pytest.mark.parametrize("host_sha", [REF_SHA, None])
+@pytest.mark.parametrize("host_sha", [REF_SHA, FLOOR_SHA, None])
 def test_b2_wire_notice_licence_is_scoped_to_the_hosts_without_the_reanchor(tmp_path, host_sha):
-    """The PASS case on 0.21.5 (which re-anchors) or on a cell with no host sha: a notice there is a regression."""
+    """The PASS case on 0.21.5 (which re-anchors), on the retired 0.21.3 floor pin or on a cell with no host sha: a
+    notice there is a regression."""
     test_b2_scores_the_dispatched_result_behind_a_host_wire_notice(tmp_path, True, True, ("r0", "r1"), "FAIL", 0, True,
                                                                   False, host_sha=host_sha)
 
@@ -1075,6 +1079,40 @@ def test_r2a4_reports_licences_visibly(tmp_path):
     assert "lcm [3, 7] host rows [3, 7]" in im and "tags T02" in im
 
 
+def test_issue_map_says_no_bars_declared_for_an_issue_kept_without_bars(tmp_path):
+    """#3586: an open issue kept in ISSUES with no bars has nothing to pass, so a passing cell is not a PASS on it."""
+    assert cells.ISSUES[871][0] == ()
+    out = make(tmp_path, rows=clean_rows(), events=clean_events())
+    rec = {"cell": "crash-between-end-and-start/rotation", "host": "h", "plugin_ref": "r", "plugin_sha": "a" * 40,
+           "host_sha": "b" * 40, "targets": [871], **out}
+    report.write(tmp_path, [rec], 1.0)
+    row = next(line for line in (tmp_path / "ISSUE-MAP.md").read_text().splitlines() if line.startswith("| 871 |"))
+    assert "| no bars declared |" in row and "PASS" not in row
+
+
+def test_issue_map_keeps_the_not_covered_reason_for_an_issue_without_bars(tmp_path):
+    """#3586 review: an issue kept without bars whose targeting cell errored still says NOT COVERED, with the reason."""
+    assert cells.ISSUES[871][0] == ()
+    out = make(tmp_path, rows=clean_rows(), events=clean_events())
+    rec = {"cell": "crash-between-end-and-start/rotation", "host": "h", "plugin_ref": "r", "plugin_sha": "a" * 40,
+           "host_sha": "b" * 40, "targets": [871], **out, "verdict": "ERROR", "reason": "probe crashed before turn 3"}
+    report.write(tmp_path, [rec], 1.0)
+    row = next(line for line in (tmp_path / "ISSUE-MAP.md").read_text().splitlines() if line.startswith("| 871 |"))
+    assert "| NOT COVERED (probe crashed before turn 3) |" in row and "no bars declared" not in row
+
+
+def test_issue_map_keeps_the_partial_error_mark_for_an_issue_without_bars(tmp_path):
+    """#3586 review: with one live and one errored targeting cell, the no-bars row still says some cells errored."""
+    assert cells.ISSUES[871][0] == ()
+    out = make(tmp_path, rows=clean_rows(), events=clean_events())
+    base = {"host": "h", "plugin_ref": "r", "plugin_sha": "a" * 40, "host_sha": "b" * 40, "targets": [871], **out}
+    live = {**base, "cell": "crash-between-end-and-start/rotation"}
+    errored = {**base, "cell": "crash-between-end-and-start/errored-copy", "verdict": "ERROR", "reason": "probe crashed"}
+    report.write(tmp_path, [live, errored], 1.0)
+    row = next(line for line in (tmp_path / "ISSUE-MAP.md").read_text().splitlines() if line.startswith("| 871 |"))
+    assert "| no bars declared (some ERROR/UNSUPPORTED) |" in row and "PASS" not in row
+
+
 def test_r2a4_541_gate_cell_injects_once_and_the_persistent_cell_gates_deficits():
     by = {c["id"]: c for c in cells.select("publication-failure/*")}
     once, always = by["publication-failure/rotation-child"], by["publication-failure/rotation-child-persistent"]
@@ -1444,3 +1482,193 @@ def test_b4_tail_observer_is_passive_and_fails_closed():
     del Engine._session_id  # observer failure must not change the real return
     assert engine._fresh_tail_boundary([]).start == 0
     assert engine._probe_tail_observations == [{"error": "unobserved"}]
+
+
+# #861: this block is also copied alone for the red-on-base proof.
+from tests import test_reliability_scorers as inflight_fixture  # noqa: E402
+from bench.instruments.reliability.scorers import bars as inflight_bars, multiset as inflight_multiset  # noqa: E402
+
+
+def inflight_cell(tmp_path, *, stored=1, host_count=1, active=1, host_sid="S1", emit=True,
+                  text=None, state=True, **kw):
+    f = inflight_fixture
+    text = f.R.format(4, 4) if text is None else text
+    events = f.clean_events() + f.turn_events(4)[:1]
+    if emit:
+        events.append(dict(f.turn_events(4)[1], text=text))
+    rows = f.clean_rows() + [("user", f.U.format(4, 4))] + [("assistant", text)] * stored
+    host = f.held() + [(host_sid, "assistant", text, active)] * host_count
+    evidence = dict(host=host, parents={"S0": None, "S1": "S0", "other": None}) if state else {}
+    return f.make(tmp_path, rows=rows, events=events, sids=["S0"] * 6 + ["S1" if state else "S0"] * (len(rows) - 6),
+                  plugin=f.TREE, **evidence, **kw)
+
+
+def inflight_records(out):
+    return out["numbers"]["B2"].get("host_held_inflight_replies", [])
+
+
+def inflight_mismatch(out, expected, stored, kind):
+    assert out["verdict"] == "FAIL"
+    assert out["failed_bars"]["B1"]["reply T04"] == {"expected": expected, "stored": stored}
+    assert out["failed_bars"]["B2"][kind][0]["role"] == "assistant"
+
+
+def test_inflight_861_01_host_and_store(tmp_path):
+    out = inflight_cell(tmp_path)
+    assert out["verdict"] == "PASS"
+    assert inflight_records(out) == [{"tag": "T04", "session": "chat", "host_row_ids": [7],
+                                      "key": inflight_multiset.h(inflight_fixture.R.format(4, 4))[:12]}]
+
+
+def test_inflight_861_02_neither(tmp_path):
+    out = inflight_cell(tmp_path, stored=0, host_count=0)
+    assert out["verdict"] == "PASS"
+    assert "host_held_inflight_replies" not in out["numbers"]["B2"]
+
+
+def test_inflight_861_03_store_only(tmp_path):
+    out = inflight_cell(tmp_path, host_count=0)
+    inflight_mismatch(out, 0, 1, "extra")
+    assert not inflight_records(out)
+
+
+def test_inflight_861_04_host_only(tmp_path):
+    out = inflight_cell(tmp_path, stored=0)
+    inflight_mismatch(out, 1, 0, "missing")
+
+
+def test_inflight_861_05_duplicate(tmp_path):
+    out = inflight_cell(tmp_path, stored=2)
+    assert out["verdict"] == "FAIL" and {"B1", "B2"} <= set(out["failed_bars"])
+    assert out["numbers"]["B2"]["surplus_rows"] >= 1
+    assert out["numbers"]["B2"]["host_parity_licensed"]["rows"] == 0
+
+
+def test_inflight_861_06_other_lineage(tmp_path):
+    out = inflight_cell(tmp_path, host_sid="other")
+    inflight_mismatch(out, 0, 1, "extra")
+    assert not inflight_records(out)
+
+
+def test_inflight_861_07_no_emit(tmp_path):
+    out = inflight_cell(tmp_path, emit=False)
+    inflight_mismatch(out, 0, 1, "extra")
+    assert not inflight_records(out)
+
+
+def test_inflight_861_08_no_state(tmp_path):
+    out = inflight_cell(tmp_path, state=False)
+    inflight_mismatch(out, 0, 1, "extra")
+    assert not inflight_records(out)
+    assert out["numbers"]["B2"]["host_parity_licensed"]["unavailable"] == "no host state.db in the cell"
+
+
+def test_inflight_861_09_ended_reply(tmp_path):
+    f = inflight_fixture
+    out = f.make(tmp_path, rows=f.clean_rows(), events=f.clean_events(), host=[], plugin=f.TREE)
+    assert out["verdict"] == "PASS" and not inflight_records(out)
+    assert out["numbers"]["B2"]["expected_items"] == 6
+
+
+def test_inflight_861_10_same_tag_multiplicity(tmp_path):
+    f = inflight_fixture
+    for count in (2, 1):
+        out = f.make(tmp_path / str(count), rows=f.clean_rows() + f.clean_rows()[4:],
+                     events=f.clean_events() + f.turn_events(3)[:2],
+                     host=f.held() + [("S0", "assistant", f.R.format(3, 3), 1)] * (count - 1), plugin=f.TREE)
+        if count == 2:
+            assert out["verdict"] == "PASS" and len(inflight_records(out)) == 1
+        else:
+            assert out["verdict"] == "FAIL" and {"B1", "B2"} <= set(out["failed_bars"])
+            assert not inflight_records(out)
+
+
+def test_inflight_861_11_inactive_host(tmp_path):
+    out = inflight_cell(tmp_path, active=0)
+    assert out["verdict"] == "PASS" and inflight_records(out)[0]["host_row_ids"] == [7]
+
+
+def test_inflight_861_12_empty_last_emit(tmp_path):
+    f = inflight_fixture
+    for i, text in enumerate(("", " \n\t")):
+        events = f.clean_events() + f.turn_events(4)[:2] + [dict(f.turn_events(4)[1], text=text)]
+        out = f.make(tmp_path / str(i), rows=f.clean_rows() + [("user", f.U.format(4, 4))], events=events,
+                     host=f.held() + [("S0", "assistant", f.R.format(4, 4), 1), ("S0", "assistant", text, 1)],
+                     plugin=f.TREE)
+        assert out["verdict"] == "PASS" and not inflight_records(out)
+
+
+def inflight_delegate(tmp_path, *, collision=False):
+    from bench.instruments.reliability import test_delegated_child as child
+
+    f = inflight_fixture
+    reply = f.R.format(4, 4)
+    child.make(tmp_path)
+    d = tmp_path / "cell"
+    events = [json.loads(line) for line in (d / "transcript.jsonl").read_text().splitlines()]
+    events += f.turn_events(4)[:2]
+    if collision:
+        events = [dict(e, text=reply) if e["event"] == "child_emit" else e for e in events]
+    (d / "transcript.jsonl").write_text("".join(json.dumps(e) + "\n" for e in events))
+    with sqlite3.connect(d / "db/lcm.db") as con:
+        con.execute("insert into messages values (11, 'S1', 'user', ?, NULL, NULL, 110)", (f.U.format(4, 4),))
+        con.execute("insert into messages values (12, 'S1', 'assistant', ?, NULL, NULL, 120)", (reply,))
+        if collision:
+            con.execute("update messages set content=? where store_id=10", (reply,))
+        else:
+            con.execute("insert into messages values (13, 'C1', 'assistant', ?, NULL, NULL, 130)", (reply,))
+    with sqlite3.connect(d / "db/state.db") as con:
+        con.execute("insert into sessions values ('S1', 'S0', 'acp')")
+        con.execute("create table messages (id integer primary key, session_id text, role text, content text, active integer)")
+        con.execute("insert into messages values (35, 'S1', 'assistant', ?, 1)", (reply,))
+    return inflight_bars.score({"bars": [*f.cells.BARS, *f.cells.CHILD_BARS], "plugin": f.TREE,
+                               "delegate_plan": [{"turns": [2]}], "min_compactions": 2}, d)
+
+
+def test_inflight_861_13_child_copy(tmp_path):
+    out = inflight_delegate(tmp_path)
+    assert out["verdict"] == "FAIL" and "B2" in out["failed_bars"]
+    assert out["numbers"]["B2"]["per_session"]["C1"] == "FAIL"
+    assert out["numbers"]["B10"] == {  # all numbers pinned to the base on this same fixture
+        "scripted": 1, "issued": 1, "host_children": 1,
+        "children": {"C1": {"host_parent": "S0", "stored_rows": 3, "link": ["S0", "subagent_start"]}},
+        "child_rows_outside_child_lineages": 0, "parent_rows_copied_into_children": 0}
+    assert "B10" not in out["failed_bars"]
+    if hasattr(inflight_bars, "host_held_replies"):  # Base control retains its B1/B2 failure in chat.
+        assert len(inflight_records(out)) == 1
+        assert out["numbers"]["B1"]["per_session"]["chat"] == 0
+        assert out["numbers"]["B2"]["per_session"]["chat"] == "PASS"
+        assert {e["session"] for e in out["failed_bars"]["B2"]["extra"]} == {"C1"}
+    else:
+        assert out["failed_bars"]["B1"]["reply T04"] == {"expected": 0, "stored": 1}
+        assert out["numbers"]["B2"]["per_session"]["chat"] == "FAIL"
+
+
+def test_inflight_861_14_child_own_reply_collision(tmp_path):
+    out = inflight_delegate(tmp_path, collision=True)
+    assert out["verdict"] == "PASS" and not out["failed_bars"]
+    assert out["numbers"]["B10"]["parent_rows_copied_into_children"] == 0
+    assert out["numbers"]["B1"]["per_session"]["chat"] == 0
+    assert out["numbers"]["B2"]["per_session"] == {"C1": "PASS", "chat": "PASS"}
+    assert inflight_records(out) == [{"tag": "T04", "session": "chat", "host_row_ids": [35],
+                                      "key": inflight_multiset.h(inflight_fixture.R.format(4, 4))[:12]}]
+
+
+def test_inflight_861_15_abandoned_rotation_child(tmp_path):
+    f = inflight_fixture
+    later = [("user", f.U.format(5, 5)), ("assistant", f.R.format(5, 5))]
+    out = f.make(tmp_path,
+                 rows=f.clean_rows() + [("user", f.U.format(4, 4))] + later,
+                 events=f.clean_events() + f.turn_events(4)[:2] + f.turn_events(5),
+                 sids=["S0"] * 6 + ["S1"] + ["S0"] * 2,
+                 host=f.held() + [("S1", "user", f.U.format(4, 4), 1),
+                                  ("S1", "assistant", f.R.format(4, 4), 1)]
+                      + [("S0", role, text, 1) for role, text in later],
+                 parents={"S0": None, "S1": "S0"}, plugin=f.TREE)
+    inflight_mismatch(out, 1, 0, "missing")
+    assert set(out["failed_bars"]) == {"B1", "B2"}
+    assert len(out["failed_bars"]["B2"]["missing"]) == 1
+    assert out["failed_bars"]["B2"]["missing"][0]["session"] == "chat"
+    assert out["numbers"]["B2"]["deficit_rows"] == 1
+    assert inflight_records(out) == [{"tag": "T04", "session": "chat", "host_row_ids": [8],
+                                      "key": inflight_multiset.h(f.R.format(4, 4))[:12]}]

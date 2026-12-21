@@ -6,6 +6,7 @@ import pytest
 
 from hermes_lcm.engine import _summary_part_text
 from hermes_lcm.reconcile import _HERMES_PRUNED_TOOL_PLACEHOLDER
+from tests.invariants.test_issue_2742_warm_tail_refinal import _turn as _refinal_turn
 from tests.test_host_uid_shadow import _counts, _state_db
 from tests.test_issue_581_582_store_complete_survival import (
     _covered,
@@ -36,6 +37,56 @@ def _view(turns):
         if row["role"] == "tool":
             row["content"] += " durable output" * 24
     return rows
+
+
+@pytest.mark.issue(2781)
+def test_2781_partial_segment_hits_through_uid_resolver(tmp_path, monkeypatch):
+    """The S1 restart invokes #436's partial-segment rule with the same hits."""
+    _state_db(tmp_path, [("S", None, None)])
+    turn = _refinal_turn(0, "plain", uids=True)
+    view = [turn[0], turn[2], turn[3]]
+    # The user and caller can bind by UID. The unstamped result is a legacy row.
+    view[2].pop("message_uid")
+    view[2].pop("timestamp")
+    view[2]["content"] = "original tool output " * 11
+    seed = _open(tmp_path)
+    try:
+        seed.ingest(deepcopy(view))
+        view[0]["timestamp"] = 1001.0
+        seed.on_session_end("S", deepcopy(view))
+    finally:
+        seed.shutdown()
+
+    view[0]["timestamp"] = 2001.0
+    view[2]["content"] = _HERMES_PRUNED_TOOL_PLACEHOLDER
+    for n in (1, 2):
+        view.extend(_refinal_turn(n, "plain", uids=False)[:2])
+
+    cold = _open(tmp_path)
+    try:
+        direct = cold._host_uid_resolve(view)
+        assert set(direct) == {0, 1}
+        matched = {index: [row] for index, row in direct.items()}
+        hits = set(direct)
+        segment_rule = cold._identity_anchor_tool_segments
+        segment_rule(view, 0, hits, matched)
+        assert hits == {0}
+
+        calls = []
+
+        def observe(messages, cursor, uid_hits, uid_matched):
+            assert messages == view
+            assert cursor == 0
+            before = set(uid_hits)
+            segment_rule(messages, cursor, uid_hits, uid_matched)
+            calls.append((before, set(uid_hits)))
+
+        monkeypatch.setattr(cold, "_identity_anchor_tool_segments", observe)
+        resolved = cold._host_uid_resolve(view, deepcopy(view))
+        assert calls == [(set(direct), hits)]
+        assert resolved == {index: direct[index] for index in hits}
+    finally:
+        cold.shutdown()
 
 
 def _store_copies(engine, rows):

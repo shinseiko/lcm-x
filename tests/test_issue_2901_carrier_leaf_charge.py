@@ -6,15 +6,16 @@ the chunk minus the summary area in real rows. Once the area neared the chunk th
 stand-in summary was not shorter than its source, the pass was a no-op, the hold refused the gate up to the survival
 ceiling, and the plain fit dropped whole turns with no pointer in the list (A0).
 
-Port to the rc4 line: main's file also walks two catch-up grid cells through tests/test_catchup_budget_grid.py and
-its frozen v2 files, which this line does not carry, so those three cells are left out here. The three unit cells
-below are main's, unchanged. The end-to-end check on this line is the release gate's walk outside the suite.
+The walks use the catch-up grid runner on CAND_TREE (env LCMX_GRID_CAND, default this tree); ``OLD_CHARGE`` restores
+the full-size charge in the runner process, so the premise is checked on the same tree.
 """
 
 from __future__ import annotations
 
 import json
+import shutil
 import time
+from pathlib import Path
 
 import pytest
 
@@ -24,9 +25,14 @@ from hermes_lcm.config import LCMConfig
 from hermes_lcm.dag import SummaryNode
 from hermes_lcm.engine import LCMEngine
 from hermes_lcm.tokens import count_message_tokens, count_messages_tokens
+from tests import test_catchup_budget_grid as grid
 
 pytestmark = pytest.mark.issue(2901)
 
+TWIN, ORIGINAL = "s-1m-l40-nosys", "s-1m-l40"
+PASSES = 26  # main reaches the survival ceiling at pass 24 of the twin (grid v2)
+OLD_CHARGE = ("_select = mods['compaction'].select_oldest_leaf_chunk\n"
+              "mods['engine'].LCMEngine._select_oldest_leaf_chunk = lambda self, raw, budget: _select(raw, budget)\n")
 PAD = " alpha beta gamma delta" * 20
 
 
@@ -39,6 +45,58 @@ def _old_charge(rows, budget):
             break
         n, used = n + 1, used + tokens
     return rows[:compaction.tool_group_safe_end(rows, n)]
+
+
+def _fits(records):
+    """Passes whose returned list shrank with no node stored: only the survival fit does that."""
+    return [r["pass"] for r in records
+            if r["triggered"] and not r["leaves"] and not r["condensations"] and r["prompt_after"] < r["prompt_before"]]
+
+
+def _a0(records):
+    return sum(r["loss"]["missing_count"] for r in records if r["loss"])
+
+
+def _strip(records):
+    return [{k: v for k, v in r.items() if k != "tree"} for r in records]
+
+
+@pytest.fixture(scope="module")
+def walks(tmp_path_factory):
+    out = tmp_path_factory.mktemp("issue-2901")
+    cells = [{**grid.BY_ID[cell], "passes": PASSES} for cell in (TWIN, ORIGINAL)]
+    grid.PATCHES.setdefault("old_charge_2901", OLD_CHARGE)
+    extra = grid._extra_paths()
+    with pytest.MonkeyPatch.context() as patch:
+        if not any((Path(entry) / "agent" / "context_engine.py").is_file() for entry in extra):
+            # CI writes the host stub at the repo root, inside the tree the runner may not import from: hand it a copy.
+            import agent.context_engine as host
+            shutil.copytree(Path(host.__file__).parent, out / "host" / "agent")
+            patch.setattr(grid, "_extra_paths", lambda: [*extra, str(out / "host")])
+        return {"new": grid._run(grid.CAND_TREE, cells, out, "new")["by_cell"],
+                "old": grid._run(grid.CAND_TREE, cells, out, "old", patch="old_charge_2901")["by_cell"]}
+
+
+def test_twin_premise_the_full_size_charge_stalls_and_fits(walks):
+    """Not the fix: with the old charge the twin reaches the plain fit and loses rows with no pointer."""
+    old = walks["old"][TWIN]
+    assert len(old) == PASSES and _fits(old) and _a0(old) > 0, (
+        f"premise lost: fits {_fits(old)}, A0 {_a0(old)}, leaves {[r['leaves'] for r in old]}")
+    assert any(r["status"] == "noop" and r["triggered"] for r in old), "no carrier-led no-op pass before the fit"
+
+
+def test_twin_no_stall_no_fit_no_loss(walks):
+    new = walks["new"][TWIN]
+    assert len(new) == PASSES
+    assert not _fits(new), f"survival fit reached at passes {_fits(new)}"
+    assert _a0(new) == 0 and not grid.a0_violations(new), grid.a0_violations(new)[:3]
+    assert all(r["leaves"] for r in new if r["triggered"]), [(r["pass"], r["status"]) for r in new if r["triggered"]]
+    assert sum(r["leaves"] for r in new) > sum(r["leaves"] for r in walks["old"][TWIN])
+
+
+def test_system_row_cell_records_unchanged(walks):
+    """With a leading system row no carrier forms: every per-pass record equals the old charge's."""
+    assert walks["new"][ORIGINAL] and _strip(walks["new"][ORIGINAL]) == _strip(walks["old"][ORIGINAL])
 
 
 @pytest.fixture

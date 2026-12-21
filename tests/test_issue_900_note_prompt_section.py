@@ -254,7 +254,7 @@ def test_prompt_section_does_not_wait_for_stable_use_lock(plugin):
     def hold_lock():
         with ctx.engine._stable_use_lock:
             locked.set()
-            release.wait(10)
+            release.wait(600)  # Outlast the caller's backstop so releasing cannot hide a deadlock.
 
     def render():
         results.append(content({"session_id": "bound"}))
@@ -264,15 +264,15 @@ def test_prompt_section_does_not_wait_for_stable_use_lock(plugin):
     caller = threading.Thread(target=render)
     holder.start()
     try:
-        assert locked.wait(1), "lock holder did not start"
+        assert locked.wait(60), "lock holder did not start"
         caller.start()
-        assert rendered.wait(0.5), "prompt section waited on the stable-use lock"
+        assert rendered.wait(60), "prompt section waited on the stable-use lock"
         assert results == [module.LCM_SYSTEM_PROMPT_NOTE]
     finally:
         release.set()
-        holder.join(2)
+        holder.join(600)
         if caller.ident is not None:
-            caller.join(6)
+            caller.join(60)
     assert not holder.is_alive()
     assert not caller.is_alive()
 
@@ -341,3 +341,26 @@ def test_u5_assembly_does_not_append_second_note(plugin, blocks):
     assert assembled[0]["content"] == content
     assert text.count(PHRASE) == 1
     assert system["content"] == content
+
+
+def test_engine_only_context_logs_each_missing_registration_and_continues(plugin, caplog):
+    """#3586: registrations are no longer probed first; each one's try/except logs a missing method and moves on."""
+    _, register = plugin
+
+    class EngineOnlyContext:
+        context_engine_tool_handlers_receive_messages = True
+
+        def __init__(self):
+            self.engine = None
+            self.calls = []
+
+        def register_context_engine(self, engine):
+            self.engine = engine
+            self.calls.append(("engine", engine.name))
+
+    with caplog.at_level(logging.DEBUG):
+        ctx = register(EngineOnlyContext())
+    assert ctx.calls == [("engine", ctx.engine.name)]
+    assert "LCM bundled skill registration did not complete" in caplog.text
+    assert "system-prompt section unavailable" in caplog.text
+    assert "LCM could not register post_llm_call hook" in caplog.text

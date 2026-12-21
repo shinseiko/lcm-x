@@ -5,7 +5,7 @@ FTS statements use exactly the reconcile harness exclusion. Store observers
 call the real method once; failures are injected only at the SQLite boundary.
 """
 from __future__ import annotations
-from tests.messages_snapshot import messages_snapshot_columns
+from tests.messages_snapshot import messages_snapshot_columns, summary_nodes_snapshot_columns
 
 import argparse
 import ast
@@ -110,6 +110,7 @@ OBSERVED_ATTRIBUTES = frozenset({
     "_ingest_lock_guard", "_ingest_lock_records", "_ingest_lock_totals", "_ingest_lock_warned",
     "_ledger_rollback_failures_published", "_ledger_adopted", "_ledger_rebind_too_large", "_frozen_ledger_prepared", "_frozen_tail_reached",
     "_compress_calls", "_compress_refusal", "_emission_handle", "_pressure_yield_reset_epoch",
+    "_compress_commit_call", "_replaced_list_proof",
 }) | DIAGNOSTIC_ATTRIBUTES
 Trace = list[str]
 Message = dict[str, Any]
@@ -266,6 +267,34 @@ def engine_attributes(root: Path) -> tuple[set[str], set[str]]:
 
 class TraceConnection(sqlite3.Connection):
     failure_observer: Callable[[str, Any, Exception], None] | None = None
+    # Test instruments (tests/prelock_instrument.py) may install a recording
+    # authorizer while a harness fault is active. The harness verdict is consulted
+    # first; a DENY wins. harness_denials positively controls fault scenarios.
+    _product_authorizer: Callable[..., int] | None = None
+    _harness_authorizer: Callable[..., int] | None = None
+    harness_denials = 0
+
+    def set_authorizer(self, authorizer: Callable[..., int] | None, /) -> None:
+        self._product_authorizer = authorizer
+        self._install_authorizers()
+
+    def set_harness_authorizer(self, authorizer: Callable[..., int] | None) -> None:
+        self._harness_authorizer = authorizer
+        self._install_authorizers()
+
+    def _install_authorizers(self) -> None:
+        harness, product = self._harness_authorizer, self._product_authorizer
+        if harness is None:
+            super().set_authorizer(product)
+            return
+
+        def combined(*args: Any) -> int:
+            verdict = harness(*args)
+            if verdict != sqlite3.SQLITE_OK:
+                self.harness_denials += 1
+                return verdict
+            return sqlite3.SQLITE_OK if product is None else product(*args)
+        super().set_authorizer(combined)
 
     def execute(self, sql: str, parameters: Any = (), /) -> sqlite3.Cursor:
         try:
@@ -378,6 +407,8 @@ def snapshot(engine: Any, canonical: IngestCanonical) -> dict[str, Any]:
                                             "_frozen_ledger_prepared",  # Transient attempt, cleared before return.
                                             "_frozen_tail_reached",  # Queue-decision flag; pending tails retain the outcome.
                                             "_compress_calls", "_emission_handle",
+                                            # #3513: kept for a start or an end; every ingest clears the record.
+                                            "_compress_commit_call", "_replaced_list_proof",
                                             "_pressure_yield_reset_epoch",  # Binding check for the pending refusal.
                                             "_ledger_rollback_failures_published",
                                             "_ledger_adopted",  # Commit-only optimization; observed in the attribute stream.
@@ -424,8 +455,10 @@ def snapshot(engine: Any, canonical: IngestCanonical) -> dict[str, Any]:
     from hermes_lcm.store import _INGEST_LEDGER_TABLES
     tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
               if r[0] not in _INGEST_LEDGER_TABLES]
+    projections = {"messages": messages_snapshot_columns(conn),
+                   "summary_nodes": summary_nodes_snapshot_columns(conn)}
     state["tables"] = {name: canonical.value([tuple(row) for row in conn.execute(
-                           f'SELECT {messages_snapshot_columns(conn) if name == "messages" else "*"} FROM "{name}" '
+                           f'SELECT {projections.get(name, "*")} FROM "{name}" '
                            + ("WHERE step_name != 'ingest_ledger_v1' " if name == "lcm_migration_state" else "") + 'ORDER BY 1')])
                        for name in tables if not name.startswith(("messages_fts", "sqlite_"))}
     return state
@@ -768,6 +801,9 @@ def prepare(engine: Any, case: Scenario, root: Path, engines: ExitStack) -> tupl
     return engine, incoming
 
 
+AUTHORIZER_FAULTS = frozenset({"append", "metadata", "relation", "durable", "probe", "prematch"})
+
+
 @contextmanager
 def sqlite_fault(engine: Any, fault: str, events: Trace) -> Iterator[None]:
     """Fail real SQL, without mocking ingest phases or store implementations."""
@@ -817,11 +853,12 @@ def sqlite_fault(engine: Any, fault: str, events: Trace) -> Iterator[None]:
             return sqlite3.SQLITE_DENY
         return sqlite3.SQLITE_OK
 
-    conn.set_authorizer(authorize)
+    set_harness = getattr(conn, "set_harness_authorizer", conn.set_authorizer)
+    set_harness(authorize)
     try:
         yield
     finally:
-        conn.set_authorizer(None)
+        set_harness(None)
 
 
 def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) -> Trace:
@@ -847,6 +884,8 @@ def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) ->
             return conn
 
         patch.setattr(sqlite3, "connect", connect)
+        # The golden holds the statements for an SQLite without the WAL-reset bug (#1085).
+        patch.setattr(importlib.import_module("hermes_lcm.db_bootstrap"), "sqlite_wal_reset_affected", lambda: False)
         token_module = importlib.import_module("hermes_lcm.tokens")
         counter = token_module._count_tokens_cached
 
@@ -960,8 +999,10 @@ def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) ->
                     scoped_failure = inject_faults and (
                         (case.fault == "probe" and name == "has_session_messages")
                         or (case.fault == "prematch" and name == "find_rows_by_observed_at"))
+                    scoped_conn = engine._store._conn
+                    set_harness = getattr(scoped_conn, "set_harness_authorizer", scoped_conn.set_authorizer)
                     if scoped_failure:
-                        engine._store._conn.set_authorizer(lambda action, table, *_:
+                        set_harness(lambda action, table, *_:
                             sqlite3.SQLITE_DENY if action == sqlite3.SQLITE_READ and table == "messages"
                             else sqlite3.SQLITE_OK)
                     try:
@@ -971,7 +1012,7 @@ def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) ->
                         raise
                     finally:
                         if scoped_failure:
-                            engine._store._conn.set_authorizer(None)
+                            set_harness(None)
                     emit("store result " + name, result)
                     return result
                 return observed
@@ -1014,6 +1055,8 @@ def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) ->
                         log.removeHandler(handler)
                         log.setLevel(old_level)
 
+            store_conn = engine._store._conn
+            denials_before = getattr(store_conn, "harness_denials", 0)
             with observing(inject_faults=True), sqlite_fault(engine, case.fault, events):
                 for attempt in range(2 if case.fault == "duplicate-tail" else 1):
                     try:
@@ -1023,6 +1066,9 @@ def observe(case: Scenario, root: Path, *, payloads: list[str] | None = None) ->
                         emit(f"aliases-{attempt}", aliases(incoming, result))
                     except Exception as exc:
                         emit(f"raise-{attempt}", [type(exc).__name__, str(exc)])
+            if case.fault in AUTHORIZER_FAULTS and isinstance(store_conn, TraceConnection):
+                # Positive control: an authorizer fault that never fired tests nothing.
+                assert store_conn.harness_denials > denials_before, f"{case.name}: injected fault never fired"
             after = snapshot(engine, canonical)
             for name, value in after.items():
                 if before.get(name) != value:

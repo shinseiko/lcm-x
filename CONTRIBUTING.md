@@ -22,7 +22,8 @@ Use the GitHub issue forms in `electricsheephq/lcm-x`:
 - features and design changes need maintainer acceptance before a PR becomes ready for review;
 - concrete follow-ups need an issue instead of being buried in review comments.
 
-Keep one independently reproducible problem per issue. Search open and closed issues and PRs
+Keep one independently reproducible problem per issue; a new trigger of a root cause that already
+has an open issue goes on that issue (AGENTS.md, filing rule). Search open and closed issues and PRs
 before filing, and retain upstream links and contributor credit. A label, bot assessment,
 unmerged upstream PR, or reviewer severity is evidence—not proof.
 
@@ -69,7 +70,7 @@ Run the narrowest focused regression first. GitHub Actions is authoritative for 
 matrix. The repository defaults are:
 
 ```bash
-pytest tests/test_lcm_core.py tests/test_lcm_engine.py tests/test_packaging_install.py -q
+pytest tests/test_lcm_core.py tests/test_lcm_engine*.py tests/test_packaging_install.py -q
 pytest -q
 bash -lc 'ulimit -n 1024 && python -m pytest tests/ -q'
 ruff check .
@@ -120,7 +121,7 @@ Maintainers use the protected-main `.agents/skills/land-pr/SKILL.md`:
 - every review thread is resolved before merge; a bot thread is resolved only after a reply
   that records its disposition;
 - accepted issues, exact-head state, and product/security decisions are re-fetched before merge;
-- enqueue the reviewed head with `gh pr merge --merge --match-head-commit <head>` after checks pass and threads are resolved; never squash,
+- enqueue the reviewed head through the merge queue's `enqueuePullRequest` mutation pinned to `expectedHeadOid: <head>` (the form in AGENTS.md) after checks pass and threads are resolved, never with `gh pr merge`, which requests auto-merge on a pull request whose merge state is UNSTABLE; never squash,
   rebase, direct-main push, auto-merge, or bypass outside a recorded owner emergency. Do not update the branch first; stop on dequeue.
 
 After merging, maintainers verify the merge commit is current `main`, linked issue disposition,
@@ -145,8 +146,10 @@ cluster at a time. Invoking it does not authorize backlog sweeps or GitHub write
 assignees, and milestones still need one exact maintainer authorization and live read-back;
 public sensitive disclosure and close/reopen actions retain stronger owner and lifecycle gates.
 The code owner's delegated release manager (AGENTS.md, Maintainer And Bot Roles) holds maintainer
-authority and stands for the code-owner approval for the actions listed there; other bots and
-contributor agents stay proposal-only.
+authority and stands for the code-owner approval for the actions listed there. The triage agent
+holds the narrower triage delegation listed there, and its decision is the maintainer
+authorization for the labels, placements, comments, register rows, closes and reopens that
+delegation lists; other bots and contributor agents stay proposal-only.
 Open executable upstream work remains an active continuation instead of silently becoming an
 archive-only or closed record.
 

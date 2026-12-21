@@ -10,7 +10,7 @@ created.
 | Key | Default | Meaning |
 | --- | --- | --- |
 | `LCM_RECORDER_ENABLED` | `false` | Install the recorder at plugin registration. |
-| `LCM_RECORDER_DIR` | `$HERMES_HOME/lcm-recorder/` | Where recordings go. |
+| `LCM_RECORDER_DIR` | `<resolved Hermes home>/lcm-recorder/` | Where recordings go (via `resolve_hermes_home()`, falling back to `~/.hermes/lcm-recorder/` when no host or `HERMES_HOME` is available). |
 | `LCM_RECORDER_MAX_BYTES` | 20 GiB | Cap on all recorder writes under `LCM_RECORDER_DIR`: events, shared blobs, snapshots, payload copies, manifests, checkpoints and status files. |
 
 All three are read with the profile-scoped environment at registration; restart the host to change them. On Python
@@ -36,6 +36,8 @@ engine to the same recording when it uses the same database; foreign engines are
   changes, config file paths with hash and mtime, the `sessions` rows LCM reads from Hermes's `state.db`, the
   `/lcm` task-local context, auxiliary-agent frames LCM inspects, and per-engine seeds (the compaction telemetry
   epoch), and persisted-output read outcomes (path, generation stat, hash and content blob).
+Recorder snapshots and checkpoints exclude the optional `.records` file; they replay canonical messages only.
+
 - **At start:** a snapshot of `lcm.db` pinned at one transaction, a copy of the large-output payload directory with a
   manifest, the plugin's git SHA when readable, Python and host versions.
 
@@ -98,10 +100,11 @@ Directories are created 0700 and files 0600. A profile backup that copies `$HERM
   a replay of it must match the backup, without needing an exit. A checkpoint refused by the cap or disk floor
   or once the exit drain begins is skipped, counted as `recorder.checkpoint_skipped`, and warned with its cause; recording continues.
 - **Ended without exit:** a recording ends with `exit_begin` only if Python's atexit runs in the process that runs
-  the agent. The Hermes gateway and `hermes -z` one-shot runs end with `os._exit`, which skips it, and in Hermes
-  v0.23.0 the CLI, ACP, the TUI and local Desktop run their turns in the gateway, so their recordings end as "ended
-  without exit". That is a normal end; the sealed checkpoints are the comparison points. Before v0.23.0 the
-  interactive CLI and ACP run the agent themselves and end normally, so atexit runs; the TUI's gateway
+  the agent. The Hermes gateway ends with `os._exit`, which skips it, and in Hermes v0.23.0 the CLI (`hermes -z`
+  included), ACP, the TUI and local Desktop run their turns in the gateway, so their recordings end as "ended
+  without exit". That is a normal end; the sealed checkpoints are the comparison points. Before v0.23.0, `hermes -z`
+  one-shot runs end with `os._exit` too, so their recordings end the same way; the interactive CLI and ACP run the
+  agent themselves and end normally, so atexit runs; the TUI's gateway
   (`tui_gateway`) runs it when its input closes, but a TUI quit stops it with SIGTERM and a short `os._exit`
   backstop (1 s by default), which can cut `exit_begin` short (checked on v0.21.7 and v0.22.2).
   When atexit does run, the recorder writes `exit_begin` and records the exit flushes synchronously after a successful
@@ -115,7 +118,7 @@ Directories are created 0700 and files 0600. A profile backup that copies `$HERM
   are not proven by replay. Elapsed-time fields (`duration_ms`, `last_compaction_duration_ms`, the no-progress hold's
   wall-clock `until`) are excluded from comparison.
 - LLM callers that call the host's `call_llm` directly (`extraction.py`, `assertion_extraction.py`,
-  `host_evidence.py`, `selective_compiler.py`, `expand_query_tools.py`): their tables are outside the comparison and
+  `selective_compiler.py`, `expand_query_tools.py`): their tables are outside the comparison and
   replay stubs them. The `lcm_expand_query` tool return depends on that synthesis and is excluded from comparison.
 - A caller that reaches the engine other than through a root is not recorded.
 - Changes to payload files made outside LCM after the pin are not recorded.

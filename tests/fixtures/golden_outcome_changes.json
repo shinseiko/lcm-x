@@ -1,799 +1,819 @@
 {
   "ingest": {
     "admission-aliases": {
-      "outcome_sha": "c43d66e19fb324916f6f7c7fe2a13cece1263b8b6d73dc825d49d042aa5be8b0",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e1129ef4f29c1bafbb638ed023fd5a8f7fd761fa62c1995e6f8aff86fe05f0fa",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "admission-empty": {
-      "outcome_sha": "8559d1c6787c9192ca2db4bf00310443414c618aa5cc30d242bf0584f71abc1d",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "1122f9cf630ab75e962435e0714d3b2225fd48d0a4723ef308eddd339b5421ea",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "admission-full": {
-      "outcome_sha": "5df325f64fc8ac914ad0efd9a7f4edd322b36a1e85509e8bc63e43de81b3d4cc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then admission-full: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "e5fdd6fcff7bc834cd0f77ea174134c8bbee2a60937e8198d9997f6fb674c5c0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then admission-full: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "admission-ignored": {
-      "outcome_sha": "c1c04bff836ec09b1ce3c9c06c7999c20a0545ee1330807fde763f89d4574c83",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "65245e58702a05bd4d7eae17e7d9a600a01a946780f3f20b936bb5d23373fcdf",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "admission-no-session": {
-      "outcome_sha": "9fd886fca24005588fd249fd0131c52725e49254e88ad8c395c6e7815f06439b",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6afb34618e9227446e6256c9fa50908737a80fc84ce16d8b492922ea769ca968",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "admission-stateless": {
-      "outcome_sha": "04fc2675cbcc6144d2ffb48936396fa102bc0bc5fca69da2cc5e9393a0af7ad8",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "3385bf35163647677d4305531405f6711149cbef83627e352b63d44db99d7933",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-disabled": {
-      "outcome_sha": "f9db413587e27eeb1cf519983cc3406f3a439f029af65d8068da12af79419581",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "dcb1814bc50784e309131789407dccacaa4c61fd6095860a52131731412ccea7",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-remainder": {
-      "outcome_sha": "d77b7d7fc5dcf40bc0a2c495cd069eee0cbab3f7500a9054b19364cfe2b96efc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "bf33d6fc5298a10897f407714dc738ef25faca0a3472d8b1f240ddf480cbde49",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-stamp-new-uid": {
-      "outcome_sha": "11f9c6bf8237786258ee731230d6106f5b2ccf57098d1a2ffe38c7ddf6f84c68",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "de336b01fc8b943578e883c7d663f5fbfc05303fa8ed8dc2785e14d339dfd982",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-stamp-replay": {
-      "outcome_sha": "21e6992058975e99ff6ec24b66a93fc2bc099e17c350c4d04af3c9e264479745",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cf1f5daa8d2eeca1d5a667f51d166105de022d5f13df0f0721305cbff9c9a131",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-version": {
-      "outcome_sha": "711fa0ca5737097a262f7c871a7295b3fd0bb261162fdb6f327912855d5c283c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "14c3fa43a5a5e4b3f76ff2448d8aca27acab3022ac4b5fb146c1a6f140f3df64",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "anchor-version-ignore": {
-      "outcome_sha": "cd08bbfd20dd860f95b81eef49ad0893269d69e8663892928ba1649a3293f987",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "03fbdc62ba4fde812fc8c2b439330bd62309dbd70a2d22f766fb44c09bc3e85f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "boundary-exhausted-other-digest": {
-      "outcome_sha": "62a26b9a61c2c93420bc38a6e9522fa49b03e6481288e162df7f7c02bf92937c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "20b6953e5b095ae6335387f286f0cadd750b67df0d7984e420f82d8ed945eceb",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "boundary-stored-counts-mixed": {
-      "outcome_sha": "d13ff7499b7fb729e2150a15553d3f1e2f1d8f184ac4aa3916b7edb408d9aad6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73b25b70d351bcac483ad6ca2e86042872d3e20c751d334f5bf429d9878990b7",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "boundary-two-digests": {
-      "outcome_sha": "0f09cc6c85e0399a2c9b72ee92e7c1a7f86633eeb28daa6389a30156e2dff5f4",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "18db6d79fba8a8a1fff468dadee0b1626c1c2d4358b3c0de03a7ebf08e7c26a3",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-absent": {
-      "outcome_sha": "21e6992058975e99ff6ec24b66a93fc2bc099e17c350c4d04af3c9e264479745",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cf1f5daa8d2eeca1d5a667f51d166105de022d5f13df0f0721305cbff9c9a131",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-divergent-cache": {
-      "outcome_sha": "189daf034a7162cd1af214d94466823d1a385d9f03e9485d9a0dbb2b50f6b926",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9cab079cacbbdcc7efb2d68ab655fe66bf674e0e62a1d5a0460f60f1ca9f3a2a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-empty-delta": {
-      "outcome_sha": "21e6992058975e99ff6ec24b66a93fc2bc099e17c350c4d04af3c9e264479745",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cf1f5daa8d2eeca1d5a667f51d166105de022d5f13df0f0721305cbff9c9a131",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-new-stamp": {
-      "outcome_sha": "08dcd26a03130270a6a3dd74d05c9abf964788f5222469cb08edebef91bc8c47",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "5d1f05f8d1bfc0faf32c6cf56308597192f29041f804e2535bc08adaafeb214d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-new-uid": {
-      "outcome_sha": "11f9c6bf8237786258ee731230d6106f5b2ccf57098d1a2ffe38c7ddf6f84c68",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "de336b01fc8b943578e883c7d663f5fbfc05303fa8ed8dc2785e14d339dfd982",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-rewrite": {
-      "outcome_sha": "00bf8a5efdfc48ed1ebfd8763790c0ee6bf2e62758c9d29c5dce9e5c2b786aef",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "67b26eaebefcc7da5c3a99539771ad8f88515288aef180d156683a2d898b6f99",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "cache-short-cache": {
-      "outcome_sha": "21e6992058975e99ff6ec24b66a93fc2bc099e17c350c4d04af3c9e264479745",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cf1f5daa8d2eeca1d5a667f51d166105de022d5f13df0f0721305cbff9c9a131",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-end-allow-end": {
-      "outcome_sha": "ee6a090cc46fb06e55bba1f0c4828b97657e19a5cf7e162b6f03dd9098afe0da",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "a69083659b1e541d1294017f15c486c1fd8bad1fbfa757e26cc56e866e3798a4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-end-delta": {
-      "outcome_sha": "e763b7e88499398a30bcf8ff0ff94a8f53c8b71e3bb65f7fbfca7be90dd54517",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b7ceef7a223f8f4a8338d3d41faf7a7126e600761858e76f9809b92d61ee176d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-end-full": {
-      "outcome_sha": "ee6a090cc46fb06e55bba1f0c4828b97657e19a5cf7e162b6f03dd9098afe0da",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "a69083659b1e541d1294017f15c486c1fd8bad1fbfa757e26cc56e866e3798a4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-end-new-uid": {
-      "outcome_sha": "ae5660bb9747f76b156878d9e81369526ac3e25fd24338772de18de50e9ceb9b",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "017dc9de82e6fc85341eeb1156f93e92b4502d154d83288cabd0e773459fc308",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-metadata-conflict": {
-      "outcome_sha": "386c88feb8145c74ce645f977116569c784e5a4d7b77c425d2256b58d5044d76",
-      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged"
+      "outcome_sha": "ed6e327546df20a80875dedd46fbd1f40655245ed07d79fe4b8186f1a00029e5",
+      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v2-allow-end": {
-      "outcome_sha": "7812ba51b6aa7e0ed4a99221d14d45f20e9939da25bdfcab579b507176896ea8",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "38be34a01c4896c2337749ea3d00f84a20fe232e0c3609c01f115e2d8e0b6c81",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v2-delta": {
-      "outcome_sha": "c31b1c7a37fccd80d9e076d72e75037d6b736ad6bc7e9161f7356a9642f61910",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9fb1d75a0c68a344a624e3b28552b07043c5e4532f117f32b84675d527caaa27",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v2-full": {
-      "outcome_sha": "7812ba51b6aa7e0ed4a99221d14d45f20e9939da25bdfcab579b507176896ea8",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "38be34a01c4896c2337749ea3d00f84a20fe232e0c3609c01f115e2d8e0b6c81",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v2-new-uid": {
-      "outcome_sha": "b3ba3d6773c804fd439fb3351abb3d90defe98b14ec279f1cb71690e9091c621",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9331c27318c2392ccb67be791a16e09c039107a184a0ce05d5e930715bd5200d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v3-allow-end": {
-      "outcome_sha": "244964efedb0d3cd2d1a985470c3d3a478316aef0127b626edab4ba07a65ce65",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "1c72239b72b5467f9fc8fb78844a7d047f810ad4807c783602a218650d6f88c0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v3-delta": {
-      "outcome_sha": "817ca3f962343f65a5670309001b43be32242120d5e96162da4626f9e8d17fcc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c9dd3980fcf3fe673472ec13366344aead0af3389f38c7b1e3791601989b1b23",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v3-full": {
-      "outcome_sha": "244964efedb0d3cd2d1a985470c3d3a478316aef0127b626edab4ba07a65ce65",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "1c72239b72b5467f9fc8fb78844a7d047f810ad4807c783602a218650d6f88c0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v3-new-uid": {
-      "outcome_sha": "090743d4f4bfef56ca46db1663f11dbe5dba25a74527ca6cb858b44e291a97d8",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b004957c23896873794ad7b1e7bd071d6982f8f333c361d949825ad11efe3b6f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v4-allow-end": {
-      "outcome_sha": "7ab69666a8d5babcafef9e73bdb351cb399018d6b318d221b8842329390b5190",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "724de613b768f46b7e4bed9c182f676356f5d4d16466012b15dce4e9115f47e0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v4-delta": {
-      "outcome_sha": "80a57497233dcfa8dae38ae2c0738a04b4b42f5c502a3503afc818a63edc3644",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7c08beb9f0227f22a465cd5cd9307181682f22577bc358b170ee5a2ac01361bf",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v4-full": {
-      "outcome_sha": "7ab69666a8d5babcafef9e73bdb351cb399018d6b318d221b8842329390b5190",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "724de613b768f46b7e4bed9c182f676356f5d4d16466012b15dce4e9115f47e0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "durable-v4-new-uid": {
-      "outcome_sha": "6042f9d2fed0abc4a8f4b7b899f5588b989db0058cdf848a289d53fbc1e0eb88",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "94174791fc884dd6e29aa60e5aac2b219e39f5f2e94726d0c694eec48156ba2f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "empty-all-ordinals": {
-      "outcome_sha": "97b91dab6057e08522e948833fbe46b1978f16b46e04d35837e8318006e3648e",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then empty-all-ordinals: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "51d9fbcfef7d1f3ac264dbe2d698071a948a0cd00a26462d94df1dbe8eae1c16",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then empty-all-ordinals: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "empty-child-placeholder-prefix": {
-      "outcome_sha": "bc37813e310daa7d74d82168bc283b29236c6b1db57ac566977f164fca32a1df",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then empty-child-placeholder-prefix: adds possible_replay_of 3->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "e6104befafc121186682d1f0415c735c9139888ba2db30701d857e259514746f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then empty-child-placeholder-prefix: adds possible_replay_of 3->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-changed": {
-      "outcome_sha": "8520b7eaf3d8f64d1d7e4c06bf670b1bebf0750a3ea20c3ebffa58836376c142",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "07e913d9da6fc59169ded5044ddb34ee389f8aee7ac42785d60f6e39aec8eca3",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-delta": {
-      "outcome_sha": "87774324fcc0f6171667ec3579b0400419e3198e6724801a40f7125389f1ae6a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "71b9e83cb2122ac49433c74b145615568ee4f9761bee2e2d02712e09a8e2cc1e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-full": {
-      "outcome_sha": "ec820852096da24d3d79a70045662c82370d673c56962851c8449ed145152fa1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "4d5c7c7638bbfaf42362ed6174fbce5cf4ec9cb27a980db0808692e7f713056c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-new": {
-      "outcome_sha": "549a6c05efef0106abecbbf19fdb1d1666de66532ae230eaddd79b1c438fb037",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then ignored-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "cc3fc4c1eaa65131aeaa1bedccd4ea7b8e1ff0c983c359a17b53af1973b8f195",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then ignored-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-prefix": {
-      "outcome_sha": "bb5dc23e6f79dea459fd1664769f3884d26d2a202e2a1015e055785c8e90d001",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e0d207d2aeaed5109960297af9977f934dd0b56eb1a68997ba8b286aee698c54",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-rewrite": {
-      "outcome_sha": "e66677a239a5ebc4179fba048424350bf30f1af0287dae7c515fa81705f64685",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e480935425ccf611131d30a85cd81d6f33224457bd349c922b71c5c0f0c80c6e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-suffix": {
-      "outcome_sha": "4dc93d7ced361e5de601634c65db1c528dd8b5747566a1bfbaf5662d7a9260fb",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "beaa09ec4ac4df89e0f11f9c5dd3f017dfba4c1e20dde54aeeecb73bdff0a06f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "ignored-warm": {
-      "outcome_sha": "2c0da4c00965bd16f1214072716809a5c5012533bc29ace7c5c2f4648825bbe7",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "35894c60e012d11df666775c27922d383a929b99f7e3a16c6a40c3fd8a4d2285",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-changed": {
-      "outcome_sha": "86a40d98594f1726ad7d79732c816c106fa7678270f5ac37e55d534eb4650316",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged"
+      "outcome_sha": "09d43820af35e934ed83152ee81cbf9a8924b401784aa7189906d9a6dcff011b",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-delta": {
-      "outcome_sha": "7a1e67ef45af81a2e80f3846ad714861460bf2c8afc58f1bbbecf6b73ea70af4",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-delta: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "f736c09c44c2797e396e09aaee673922ba90f826076b7d4bff02da6f3b842975",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-delta: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-full": {
-      "outcome_sha": "809cd723cbe9486dc9e16528e8b3f6a07d137d92747cf2082b8a85259ca82179",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-full: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "96458093e8caa2b5c778e910a517bf8e539941ee972cedfe532be819d3316584",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-full: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-new": {
-      "outcome_sha": "52492a8d84bc2e95e4c808c6dbf23a92a5a199efc3ff7198175b9642f9e1ce5b",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "30bcecf0cf3a30d79636be368d3f1dd4431e7ecf91bd82d512959bbccbeee64b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-prefix": {
-      "outcome_sha": "baa6b23ffc635d72cd8bca10d61ce90aa0c3b1f9cafad9bfc7d6822ac38ab47f",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c1b69313f33014ceb2c325b17b794e108b946c0b02121e78a64a5852a6d95d20",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-rewrite": {
-      "outcome_sha": "1f61c2485e89516fdbc37946ebafa074a3aa8d2f97ca985a0ab5e29b4c0b8e41",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged"
+      "outcome_sha": "debaf2a88588f2cb7e9b2c76e6ca06417ebe3ca98bf950e58c3f1b865ecc86f0",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-suffix": {
-      "outcome_sha": "58b041ddcc3ad0ff3dbafa089b1b775d2ee658cf6b442ddcfc3f3f1a37951389",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-suffix: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "71f15cf6404d9f432a326b51147ddd5c31a2486024ae3a5854468ee9813a33d6",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then marker-suffix: adds possible_replay_of 5->4 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "marker-warm": {
-      "outcome_sha": "ad49857cbbdbb469465bc8dd8d327a029b1c4b1ff7b316d38c6b0965384509e6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c93ec165f269db71ddffd0b4a0fad5cb7191c492d676073ed7dd776e78a2412b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-assistant-1": {
-      "outcome_sha": "dc1935da3468b17c7f73d6333ec01c697f9065625e5bf1e46c36b94aa875bec1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "4288d28136b3f42c0f02777d07da44fd24ed4743ac47c462da1ee57d691c97f4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-assistant-2": {
-      "outcome_sha": "10a302c54a3bfbab608b765761b33c1ea9d5a2bf7d81630b3614a63c9b68a9e5",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9c3cea5f87b23e95b305a3d352ed8f26432cc5168664cd7f60082c9a5be2d206",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-tool-1": {
-      "outcome_sha": "319e3a03b6849b3293dfb919b77108fc80cda158ff8904d9a7c844ccb0706741",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c06bc22c611d4ceb93f4a0977cf7838fd4829a76c310e48fbea688ae9563372a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-tool-2": {
-      "outcome_sha": "54ab1d9b9f4904047ed255be7dd57110a7decd241ab57972b57be02b9af180cf",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9812bd90a6d198aa4030932cc5800b780921c1413f47afa30ec9f085e6e5713c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-user-1": {
-      "outcome_sha": "b4347c406bb1a988fa014997a79bc1adb1828bdf82d5d5c6e49da4f666ecf263",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "03316f05c5ae16de935235cc6542a07cf237f6f7f442d7d150b2b444b71c3a2c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "opaque-raw-stub-user-2": {
-      "outcome_sha": "e2a4434ce752b66e2407b4f72e1095ba09aa875c6fd7455ac85ba5750bd5943a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d125a397fe768b7a443fccbc932aec1781d7537af69a2e4980f50d67fa163bf9",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-generated": {
-      "outcome_sha": "81b0b8ebafab9a54b6470fb040713281ad70b1d8e5e437d795a544a3e02d293c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-generated: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "604bb4a6ee75d4846479808fa10a0e0edff1f05978f90d4e524512d8b1c4329e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-generated: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-mixed": {
-      "outcome_sha": "d13ff7499b7fb729e2150a15553d3f1e2f1d8f184ac4aa3916b7edb408d9aad6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73b25b70d351bcac483ad6ca2e86042872d3e20c751d334f5bf429d9878990b7",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-1-summary": {
-      "outcome_sha": "02d590655aca5d009f9793ed83e4817cdef3f6f8687d2ad9eea61a6e6e6e90f6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7cc0a2ed24f1b96f804ab60d752a670ed6ddf8566d879b2eb4686fc51d5849b2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-generated": {
-      "outcome_sha": "81b0b8ebafab9a54b6470fb040713281ad70b1d8e5e437d795a544a3e02d293c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-generated: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "604bb4a6ee75d4846479808fa10a0e0edff1f05978f90d4e524512d8b1c4329e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-generated: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-mixed": {
-      "outcome_sha": "772996163e9c688f0f71b4fad65f01ad9ff9e42120678569ed4d360b124acf84",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6228eb104a2173c19d66d08c7e67c7c508dcd2d7e40b2405046efdd58bcb1b39",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-0-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-0-2-summary": {
-      "outcome_sha": "02d590655aca5d009f9793ed83e4817cdef3f6f8687d2ad9eea61a6e6e6e90f6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7cc0a2ed24f1b96f804ab60d752a670ed6ddf8566d879b2eb4686fc51d5849b2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-generated": {
-      "outcome_sha": "485416bec023ddbcadc21a0356755c54170d34c4a64cfbb7c580e67a84d0c9c1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d185b86634d1ed5d3c747a5c678169489ce2b1beddd3e1f7ef81ae1a0c2e5d88",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-mixed": {
-      "outcome_sha": "d13ff7499b7fb729e2150a15553d3f1e2f1d8f184ac4aa3916b7edb408d9aad6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73b25b70d351bcac483ad6ca2e86042872d3e20c751d334f5bf429d9878990b7",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-1-summary": {
-      "outcome_sha": "ba58f43d40a473da5b15cd163debf6fc025aa3de0b26d80bf161c180c469c70a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e31a89fd0cd6c7213c95ffaa6aca503630c04c767fefdaee6e8fda631db1c0a6",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-generated": {
-      "outcome_sha": "485416bec023ddbcadc21a0356755c54170d34c4a64cfbb7c580e67a84d0c9c1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d185b86634d1ed5d3c747a5c678169489ce2b1beddd3e1f7ef81ae1a0c2e5d88",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-mixed": {
-      "outcome_sha": "772996163e9c688f0f71b4fad65f01ad9ff9e42120678569ed4d360b124acf84",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6228eb104a2173c19d66d08c7e67c7c508dcd2d7e40b2405046efdd58bcb1b39",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-1-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-1-2-summary": {
-      "outcome_sha": "02d590655aca5d009f9793ed83e4817cdef3f6f8687d2ad9eea61a6e6e6e90f6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7cc0a2ed24f1b96f804ab60d752a670ed6ddf8566d879b2eb4686fc51d5849b2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-generated": {
-      "outcome_sha": "485416bec023ddbcadc21a0356755c54170d34c4a64cfbb7c580e67a84d0c9c1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d185b86634d1ed5d3c747a5c678169489ce2b1beddd3e1f7ef81ae1a0c2e5d88",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-mixed": {
-      "outcome_sha": "d13ff7499b7fb729e2150a15553d3f1e2f1d8f184ac4aa3916b7edb408d9aad6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73b25b70d351bcac483ad6ca2e86042872d3e20c751d334f5bf429d9878990b7",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-1-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-1-summary": {
-      "outcome_sha": "ba58f43d40a473da5b15cd163debf6fc025aa3de0b26d80bf161c180c469c70a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e31a89fd0cd6c7213c95ffaa6aca503630c04c767fefdaee6e8fda631db1c0a6",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-all": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-all: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-generated": {
-      "outcome_sha": "485416bec023ddbcadc21a0356755c54170d34c4a64cfbb7c580e67a84d0c9c1",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d185b86634d1ed5d3c747a5c678169489ce2b1beddd3e1f7ef81ae1a0c2e5d88",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-mixed": {
-      "outcome_sha": "772996163e9c688f0f71b4fad65f01ad9ff9e42120678569ed4d360b124acf84",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6228eb104a2173c19d66d08c7e67c7c508dcd2d7e40b2405046efdd58bcb1b39",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-single": {
-      "outcome_sha": "84f43245dc1a39e7f53a7be9919fed7d73a0e92e3460fcbfbc235ac3ce34e859",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "fe53022dbd610e8e88461a09d49414e5d2050932bd3b157bf9116d0123a0827c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-single: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-stored-counts": {
-      "outcome_sha": "afb62a6adc905e041af3c2fa530e99d454973b6fcaff39cc47b49b4276e9df98",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "906510ed3e0c364b922ff197b520ffd5c28a3a3e50fc6991ab023730739aa45b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then placeholder-2-2-stored-counts: adds possible_replay_of 3->1, 4->2 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "placeholder-2-2-summary": {
-      "outcome_sha": "02d590655aca5d009f9793ed83e4817cdef3f6f8687d2ad9eea61a6e6e6e90f6",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7cc0a2ed24f1b96f804ab60d752a670ed6ddf8566d879b2eb4686fc51d5849b2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-consulted": {
-      "outcome_sha": "8e46667fc820aacc4a51c27c3a847f98372ae5c29f903ab2798a30be70615765",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7bd1e7edda7624aae60eb2d927295ee0b83c9c7fb516e04d77a38c4f0acec006",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-divergent": {
-      "outcome_sha": "49914b8334a5e9d0064a56eded094bc0e72ffaff1b0169b9be3357aa8432298f",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b872bc8cba035a0f89a023808c79388beabeefdcb55d058f5a5d32595765ad5c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-foreign-conversation": {
-      "outcome_sha": "83082056f6429beabc420d50ac1633e975c23080fb7f88244be04f97090f69b7",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "f8dd46a4c2d29054f0b11d083af7a8e43a0be0b17393c225b655ac24de439726",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-foreign-session": {
-      "outcome_sha": "77b474ed29b63ec3243149fab411d8135a6b4da2caa4932da124a530555840fc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73c0b0d17f7738ac3ef8086ed94b6eb8511f422aaeeb9ea83fc143bb9cb6802b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-full": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-input": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-merge": {
-      "outcome_sha": "5afe86033a0c6c55f3b013d6ee012b8075f9d707cb5c4ea051519b890c5d26a5",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-consumed-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "b5ee75c36ef0416fce2fc44e2a0a24b245902e4b5589549b3ee0c18b0d4a23fc",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-consumed-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-missing-metadata": {
-      "outcome_sha": "b0cfc7cd1928d2e1e2b66f0d890b3c8453e887f48d5be0a16d44eb77e36b5d95",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "2a36d38dc3ccf31186e9988301bc3a6efefc7f8ccc270d3de550086785039078",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-new-stamp": {
-      "outcome_sha": "e5fc5788c1c7ef6e625cf9975c1cc8dfdf6e3252bb2396fe8499fd9961798873",
-      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged"
+      "outcome_sha": "24e3d5a8d8b15332a7e24a49ee194a3a10574ac35ce39c1403cf90fd2ee20720",
+      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-new-uid": {
-      "outcome_sha": "11f9c6bf8237786258ee731230d6106f5b2ccf57098d1a2ffe38c7ddf6f84c68",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "de336b01fc8b943578e883c7d663f5fbfc05303fa8ed8dc2785e14d339dfd982",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-repair": {
-      "outcome_sha": "f46f796daf16a901daa72535feabfce5ed539ff6748d6d5e4773d117615ae8c5",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c2d1abd430ce08c89874df8ad8cc6856522c7c3b5f63bb3bd337a08d8fa37f51",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-short": {
-      "outcome_sha": "0302e2d84ef1908e3acc267b7ffe21e6f6b1907e9424590dded2dd02aa8bd19a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "01b0cf3ba5c3878480a6e9bf8c88499af4e0ecd836d59e6ded909debe8625e74",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-consumed-zero": {
-      "outcome_sha": "8687a9b62bc6d4db21f07048102f6441f845f7386277c02da753511f82cbbcf9",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "769831b320bd3cd22737974bb80a5c7056ce71d127c9fd821377f14190c1d3ab",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-consulted": {
-      "outcome_sha": "2d4df9926f7884d0974eea87c0934f656515f9e6016fa6803249cdb877174d11",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "5b05a7f5ada4e7aff1834bb1e0b043b60c154c04aebe9571d10e517ed036112a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-divergent": {
-      "outcome_sha": "968cc16fb4dcdf83b6d9aa45f060f5ab8eccf847c4f835ace24ee0223426d785",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "1f941423b8770da7a38dc262fdd4f260da037307c90a2a2da80f500053722e81",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-foreign-conversation": {
-      "outcome_sha": "dd441365c8d9086a0abb238fea4222954078ab91136961f62eeb7a7f68e28eb3",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "aee9e550549eb4789319c44d876f2f698f23411edeb759eb3e8e58ba9ae9462b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-foreign-session": {
-      "outcome_sha": "e4e947ccbcd823f0c779fbd1c8c7117785ab8773b02a8c574dad971522588704",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "192fd903517c176c2af17fbb8a341afbea5d9f27fa6e9da5ac74b6cc67c19165",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-full": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-input": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-lossy": {
-      "outcome_sha": "c08fe605cbf31f94545c73d947d2ecdcad6117eeac40685cca2523bd134a6622",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "2848853ef4633b128964a2e728b543a7a0f4c810bbf8a7e4ea8fe0f73952c7b8",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-merge": {
-      "outcome_sha": "4daef13124c29dda1c6530f2581a0e158dc63e95467946b9ade98e45a0e8a686",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-native-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "a90c46320555360aab7db6c7f7300aeaf00c85cb5d0f9084bea4299fe563bb0c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-native-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-missing-metadata": {
-      "outcome_sha": "b0cfc7cd1928d2e1e2b66f0d890b3c8453e887f48d5be0a16d44eb77e36b5d95",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "2a36d38dc3ccf31186e9988301bc3a6efefc7f8ccc270d3de550086785039078",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-new-stamp": {
-      "outcome_sha": "e5fc5788c1c7ef6e625cf9975c1cc8dfdf6e3252bb2396fe8499fd9961798873",
-      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged"
+      "outcome_sha": "24e3d5a8d8b15332a7e24a49ee194a3a10574ac35ce39c1403cf90fd2ee20720",
+      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-new-uid": {
-      "outcome_sha": "11f9c6bf8237786258ee731230d6106f5b2ccf57098d1a2ffe38c7ddf6f84c68",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "de336b01fc8b943578e883c7d663f5fbfc05303fa8ed8dc2785e14d339dfd982",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-remap": {
-      "outcome_sha": "c5a7e78a3835c388cf7c6420afc2163d97794693da10b4fbad5de9d5d325bfd3",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "53ddd5a8e655b0a4cd0b9fe28acdf9b032dad5270971c42dd95eba860315475e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-remap-new-stamp": {
-      "outcome_sha": "f673378c2a26abd2970c6d220b408e28c0b3f215b0fc19273fcd10efc558ebeb",
-      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged"
+      "outcome_sha": "03fcef24389bc68902596cddbc96138a9e51b8f29cc1a7b6bfe59bcc104f292c",
+      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-repair": {
-      "outcome_sha": "e8402a3833bc0674effbe8f88aef6fa66798a0aef081eca6cf681a620137e3bb",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "a781569e2a58fe9e265ffdad8b424ff8d376521023feb749ff18f94f9eecc18a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-short": {
-      "outcome_sha": "36628838e8d8068637689639c67900c5bfb7d1ccdc67539e397a6e91f2d8315f",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "aa2795a878c907529ded2b686963339e43a31c8ada8f2a56d0c8345f2dce1429",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-native-zero": {
-      "outcome_sha": "25bb80cfffa596d31211ac40cfa632b0b2687651eaeea53083e4dd07a88a7019",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b89e0846f11c817366e60e00c66c3d2a3f99df45f8027c57be8cabdfcbe5a647",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-consulted": {
-      "outcome_sha": "f1a5b2d99b8db10526b1358dc2ad5ae599867fe623a9aa4db534eb9c2d769891",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "263914e343f4d042d762259cfb2c47501d6b7ba402332cf01a1db29496f8c67d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-divergent": {
-      "outcome_sha": "caa96355e725f000148dccecc994454f876ca9253d704864adfe0085e292983a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "d897f9cc226ad397c210ca19e8019d7bf29c9179a65ee0ffc242a1c8419e027f",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-foreign-conversation": {
-      "outcome_sha": "5ec8b0501f213ce6fd76ef762411bce20e4ff9c5a95dac40f53ae2b12c5bdd13",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6b309fbd5c7c5a28026ee39a340d83e1b04811afe9c97fdbf39a3dc2067ee70a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-foreign-session": {
-      "outcome_sha": "9b2ec95d41320a38582907daa9b9c9ad390638841872edd3cfbeece7b60e8874",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c13a8caa7f55aa8e59f0272527db59320609edf96538e66e3bb20ec133adfd71",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-full": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-input": {
-      "outcome_sha": "c5ec22b5116297fb7f6ad2b557826a67c30f7c5797ba9fcc27c10da703858e53",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7833267be22eb735f9b8131f044732785c7a148bca3ed61c2fc733f1056add4e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-merge": {
-      "outcome_sha": "47fbe0771af67253cc19d60ee13b3d5cdc8af6e9697ec55b8a0e36fd92273f07",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-output-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "3e72e3cc9d7cbcf077a587bfeed96d31508c017d703a952e0ebcdfad3912804e",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then proof-output-merge: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-missing-metadata": {
-      "outcome_sha": "b0cfc7cd1928d2e1e2b66f0d890b3c8453e887f48d5be0a16d44eb77e36b5d95",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "2a36d38dc3ccf31186e9988301bc3a6efefc7f8ccc270d3de550086785039078",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-new-stamp": {
-      "outcome_sha": "e5fc5788c1c7ef6e625cf9975c1cc8dfdf6e3252bb2396fe8499fd9961798873",
-      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged"
+      "outcome_sha": "24e3d5a8d8b15332a7e24a49ee194a3a10574ac35ce39c1403cf90fd2ee20720",
+      "reason": "#2378: re-stamped carried row linked possible_replay_of; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-new-uid": {
-      "outcome_sha": "11f9c6bf8237786258ee731230d6106f5b2ccf57098d1a2ffe38c7ddf6f84c68",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "de336b01fc8b943578e883c7d663f5fbfc05303fa8ed8dc2785e14d339dfd982",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-repair": {
-      "outcome_sha": "9a78ab992378d711265b740e910954bd4998a31555cb5d44bd7eda32243e8046",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "2a37f2eb991f3f42aef9c9a871ba51dee3c67d7645c007643874229b334c5ef6",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-short": {
-      "outcome_sha": "2d8bbc10dd014d2f9375169f655c57d01c5ce168c2a1034ccec636778e63eaa5",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "5acb3b813bfe9260d7584f6e5ba8d7e67e69119b1210150e017403e4a0f20066",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "proof-output-zero": {
-      "outcome_sha": "d3073f8408dacb76e144da81703ad375d6a440ce9d02ecafa22d98b860836971",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "a0c48da55d70e6dcd2909ea3cd0368cf58f45b8a3c0286ed57c408ccd7eb73f1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "protect-after-filter-copy": {
-      "outcome_sha": "c8ce01f5d6cdcfd3f531d7342d51f702a1630f237e36f97f90180ad38d9e3192",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "4175cbb306a948adac6e1777c4dfc9fe18ffe11e8a14081c096e69890f67f938",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "protect-large-assistant": {
-      "outcome_sha": "b13645e0987309b318d49f96c14ecdc690b5dc9023f02f2334744f05bb61f2ba",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then protect-large-assistant: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "53c806bf85547db33c42257ba7cd4e5ef0765e4bd31760d940147409ede46c79",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then protect-large-assistant: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "protect-large-user": {
-      "outcome_sha": "d33936512eb0389d8dc314ad4dcec90bb1fc81b0123be34f0ff35f42ddf7f991",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then protect-large-user: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "6894b79e817bcc5cb24d5ba4db03eee49a924dcbcb5fb291fcb9e08e5c6eb4ed",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then protect-large-user: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "protect-path-error": {
-      "outcome_sha": "352525a3c28c381d6bc1cc05530ab8d0bdd396052420d596996f36e41acb9efc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "e9cbabc657aea4f8f223a8c5dfe058473a790d9a00afe8e025500b1fc580efe1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "reconcile-tool-after-new": {
-      "outcome_sha": "5330aa8abf9b152f9750b969b665ab6edf71ca4eca2072e53f9746345babc11c",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged"
+      "outcome_sha": "b2c6bfd06ef02ab2233cd2262272f7682e8bfa89c71162f69f811d571652b4db",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "repeated-equal-occurrences": {
-      "outcome_sha": "b66e74141d6ec68a5551fa6c9caa3a042a3858135b20489351e432f9974ca58c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "6e2fc0aa2de7c368606ad84b03808507836a6dcd049b452a7f8f12604389c889",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "repeated-tool-id": {
-      "outcome_sha": "d5a83b4ea7fe4fa2144f2e82e2588d78e00adf1f3c61f37f7daa000cdeab714b",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once)"
+      "outcome_sha": "510d9fec0f06fabb69c600c07e027a6cb4f7005432774e5d0024a87e63fce04a",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "replay-build-mapped-ignore": {
-      "outcome_sha": "e68b25e313cf9e67ada9053b55b5ca61da06366d2951fee38655d4bf3efd9f0e",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged"
+      "outcome_sha": "2a0618bcef2ebe37738a4d7d90bacdeda27a09b436adb78093eec5402972c338",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "replay-build-quarantine-prefix": {
-      "outcome_sha": "da83cdcc5bde68d7c666be6a5f768ae6b333bac072c9290676d9793df5314e74",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "025ded8d42cc9caaaff969b20c2d3eea9d64b450da6341dec58ebb4bd6a1abc0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "row-filter-generated-append-error": {
-      "outcome_sha": "b2aa35478241aa7b60c216081cc545e1735791bc1e8d788b72480a6c4f7592b7",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then row-filter-generated-append-error: adds possible_replay_of 7->5, 8->6 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "c8dcb4c36ddd60b0df3ec98ac4a392d39dc688339c3ab689b7bc6b9646b3b8b4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then row-filter-generated-append-error: adds possible_replay_of 7->5, 8->6 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "row-filter-ignore-ledger-lock": {
-      "outcome_sha": "33474d00806c48a2f415c3270372ec5a3560904d095d4970e371932a946d2aa0",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "8217ea74c07e40f314476601e8d1369952ee1222562014311e3b73bcfb8249d2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "row-filter-ignored-append-error": {
-      "outcome_sha": "eb4bd089208db13599496286680fe550a8a6e76e5e524b0db66686231d66cdbb",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b7b25e70994c6b2093da4a24da68827cfe52e039b0057f0a9aca16cf087cdbb3",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "scaffold-metadata": {
-      "outcome_sha": "8f1d4a919c5533445740f48043c9e454dbf7ac96ad5c0b39579fd940d81f3c26",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "fe19736c783e025673a8e5c022ca8413684cc9a39197340e86477d10e106afde",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
+    },
+    "sequence-compaction": {
+      "outcome_sha": "e872efb10286f9959e90da024c9b5d8a3de43dec930a4599463f4862e2724af5",
+      "reason": "PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
+    },
+    "sequence-host-merge": {
+      "outcome_sha": "8e9a6273c524fbc1918be3b2e14ed5096a46ce56d5e4568b01d1b7e9e5fde295",
+      "reason": "PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
+    },
+    "sequence-rewrite": {
+      "outcome_sha": "a44a427925f0a635375c64789cbcf32b928da5db7bad2f5eea95e14e11707ca3",
+      "reason": "PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
+    },
+    "sequence-rotation": {
+      "outcome_sha": "d0a636674f0f67b0ce269ca5c5bf902a2dc3d60df20bc6e82c126f925100ff88",
+      "reason": "PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-append": {
-      "outcome_sha": "320d20fb18a6a040ab1a1d25b70e0b06c0647b403bf39145d12277fa954d5938",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-append: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "df7a233b3e7f88c4048a0c38b47b7561b3e0a7aaea55b52cd50094f8ec8ce05d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-append: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-duplicate-existing-tail": {
-      "outcome_sha": "702139d7b61dfcdb50f1b9ea3277e11f1056d4d8e47126d5a32f8b1bc20e8cc2",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "35aece28882d3b135ec162d0a28e58bf598e0e433065058a14cd84cf25032b80",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-duplicate-tail": {
-      "outcome_sha": "051df811a1ef0b0b74d1b1da080a4125e2add334c436db0526060ed78817045c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-duplicate-tail: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "04f9f34b6e146d47c9261f6f454f31b47f9745b390e3254d3726238f7aac3ce8",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-duplicate-tail: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-durable": {
-      "outcome_sha": "0b115b03d0f2495bbdd6c3efac4a0ee3096fcad6e0f05d70bcb3c1da48016051",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "f28916b9bbb598df961f51f686b589ab986170493f4642227d0a67774bccc40b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-locked": {
-      "outcome_sha": "514af1553229c77a2df0e30021cc8e3440cba3c21094f34cc946d0d5791d6c1a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-locked: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "eb0eabed783b391e19b50a6c187a34628e32b7e3391fccbe99617e8139e42f56",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-locked: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-locked-existing-tail": {
-      "outcome_sha": "a1f5b8966f775ff29d98f57f860c15ba9e467b00d19ae8eb7d4fd72a4378bd13",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7ae0b2747776d55b85fd4f9b6b1a2177a7cef79e5d6fc0539f2f1a5efbcf324c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-metadata": {
-      "outcome_sha": "9f42b0bcef170e51636e96a1bb5e4c3f29fad2b9ca590fb07698975c09c8f6e8",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "ba23f4bac02c90009504f042f9f01f2d909d68082e4a8a9cbe1b6939df453022",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-prematch": {
-      "outcome_sha": "325dd7d33e5d2c20b13eea87d1544d3bafeadcddf3b80d6b3d2bf1b9c860ff2a",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "898546c052190b5d2337e3db4d14fac1f55f7b0889de426085e1d41408846852",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-probe": {
-      "outcome_sha": "5df325f64fc8ac914ad0efd9a7f4edd322b36a1e85509e8bc63e43de81b3d4cc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-probe: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "e5fdd6fcff7bc834cd0f77ea174134c8bbee2a60937e8198d9997f6fb674c5c0",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-probe: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-relation": {
-      "outcome_sha": "327761efc4b799251295e613f8dafff272078e8e941d5aee9127cd69d5465bf5",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "ba4cd42d5a3f64034172c7c56cebcdb44cc1bc833957c1305d02b0299103627b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "sqlite-snapshot": {
-      "outcome_sha": "f6b21f76f1e8456533d15e459a4e5f2e7795f226e7941e08bb64158ee914e4fc",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-snapshot: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "e6997f931c5ef9c6478e885b89ba86ab301bdcb1c89adaacd7d73980ae0b4dbe",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then sqlite-snapshot: adds possible_replay_of 2->1 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-segments-after-new": {
-      "outcome_sha": "56232c0ea6412c873730f9a12e0d3e38b49f41e476db16e50d913a90b19062be",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cc733a70c593e7bd9485e503cd28448231cc34e6b2b0ef83ff588bb675c0f768",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-stub-host-held": {
-      "outcome_sha": "276b41143ee452f766d32b32d40d77966bf2273918746a6f7ba0ff06042a6f45",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "7cfbb45376ea8abcb9b34ace30f6cf90060d59b3ff77e12351429b2d5660f34d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-stub-pair": {
-      "outcome_sha": "7cb56d23f271b1858714dba893fd0a4155b288ff2a83604865cafd0013a497d3",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "77879c7d74f445cd30d778da71c06a8e4d522e6251584009cc663224cf29fb76",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-stub-recovery": {
-      "outcome_sha": "d669255161446b04979f08827577c650db1ac104f9169bfdf2f5d4e0cdda090d",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "0089545cdc5a4f820f497302417cf84209614ced493541ef2a1da6570247cbee",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-stub-single": {
-      "outcome_sha": "4269640ed7d887c85fb28985a86a8ab4f566936d83f649e415ca1e878dcd4c00",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "0b817b372e06e0e102e8ada01cb3d4af98437d929d4bd741a134bd02cd9c9e60",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tool-stub-warm": {
-      "outcome_sha": "f712252c4fe8a5695e0d056f86c07603676cfc95c47e7035de6cea6b03f9eff3",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "011512b7636a5fd1d8f1d0079a736bc6f05c57c17243c1142e4508c2b93bcb04",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-changed": {
-      "outcome_sha": "99446c15729e8becc7fa5ef340eae466fd3138b5ad273440e1aa4c869e317c39",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-changed: adds possible_replay_of 7->3 (#2305 P1h PR5 cursor-0 batch links); review fix: adds possible_replay_of 6->2 for the empty assistant tool-call copy (#2305 PR #2335)"
+      "outcome_sha": "3dfa3f126af932754032c369d43ba933eada4dbf0e0fbd5956140671ab2873d2",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-changed: adds possible_replay_of 7->3 (#2305 P1h PR5 cursor-0 batch links); review fix: adds possible_replay_of 6->2 for the empty assistant tool-call copy (#2305 PR #2335). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-delta": {
-      "outcome_sha": "2ac1bc2b502d26a8ca78e94298ccc445db7c70d3f36a38144b1da71d903092d2",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once)"
+      "outcome_sha": "2d86db45559bc742d81c856eb33207f28b3facaa9a82d2ed496830785e9f7e8e",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-full": {
-      "outcome_sha": "0df1649081eab83240d962efac42570130584714ef03a11b34c5d9a3ebe80880",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once)"
+      "outcome_sha": "1cc1d342bef17dc82939e4fc9bd2e68a866edfb7feb4ba26d70105376f59aad3",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-new": {
-      "outcome_sha": "ede3a3dc1f53f8b06b71d1d752abc40291eac6f3baebf2d0cd356436655d7592",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "b830d5b6a8f012ce6bafbb94d61d53e4175c62748caa8ed49b5c5221342a4a91",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-prefix": {
-      "outcome_sha": "b29824f161b017f6944b1478c493e4f4e3e9f8e83a9b0a1a26efe7ebe828e789",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9d9df58e7f07dc579b16f04ddf121b8774a3f016bec147da0055e6faea63fcf1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-rewrite": {
-      "outcome_sha": "9394c67e62a7062aa8615c4b4d5a92d0b13d3319dfe31b39f2ac26325d8cf7f5",
-      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once)"
+      "outcome_sha": "696b8c2f197aea046969a295d472cbfe29e039d6538efe7470602cf33b314e14",
+      "reason": "#2479 design C: a cold restart now links (possible_replay_of) the copies main already stores there; stored rows unchanged; then #2886: binds the durable tail; main stored it again (main's copies of already-stored rows and their possible_replay_of links are gone; every incoming row is stored once). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-suffix": {
-      "outcome_sha": "9fe6ae3874862cc83057fa0f9aa336cd05e1f0c9c1508d81049c4d3b8fc3bda2",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-suffix: adds possible_replay_of 5->3 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "eeb7469c1f9ed0ce05d851d00472fd3e8f7f08d937038a4b990c75166d1ff473",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then tools-suffix: adds possible_replay_of 5->3 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "tools-warm": {
-      "outcome_sha": "0c372417abf74cf4d5d473a7fc5cdc0d9ea1a3cd2e4589a15a739980a07ee489",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then #2886: the cold bind takes the durable-tail route (cursor 4, 'replayed durable tail') instead of the ledger cursor (also 4); stored rows and tables unchanged"
+      "outcome_sha": "617e889e724de9111142e56c96acce29003c035a8deb7484f6977c278dfbc3d1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then #2886: the cold bind takes the durable-tail route (cursor 4, 'replayed durable tail') instead of the ledger cursor (also 4); stored rows and tables unchanged. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-changed": {
-      "outcome_sha": "5f4bc585c603698139c8384290d82c007fa8adc2add15a1f3d696fc97866630c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "01342857707d55d601da0c2cc18c65eefb0cce70697dd877514360eb728d100d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-delta": {
-      "outcome_sha": "e763b7e88499398a30bcf8ff0ff94a8f53c8b71e3bb65f7fbfca7be90dd54517",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "b7ceef7a223f8f4a8338d3d41faf7a7126e600761858e76f9809b92d61ee176d",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-full": {
-      "outcome_sha": "ee6a090cc46fb06e55bba1f0c4828b97657e19a5cf7e162b6f03dd9098afe0da",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "a69083659b1e541d1294017f15c486c1fd8bad1fbfa757e26cc56e866e3798a4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-new": {
-      "outcome_sha": "3f8bf5cbf791ba6e30f04e06a5721e5104683d052c3bd7a0a56e87947cdcfb6d",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then turns-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "0daf0cf92515d29502beb2f86a45270caf2556e9edab035219884b4bedd7d876",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then turns-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-prefix": {
-      "outcome_sha": "e8cb62995f4e1ee095dae582590668fa1e57d80241e20d416f4635d7236894c7",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "f6b1176830b31a82e7d8931e14e1b21437f298c03f11d53781c834537d3fbae5",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-rewrite": {
-      "outcome_sha": "057b81e97bf7bdf12e345a5af440759725a4557c1f5a2d7d56d281f84ffd9f7c",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "73e111aeb2dc804f4073cf322a948a9e31a44dd3ecd1f7a2ab12c8355d72fcf1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-suffix": {
-      "outcome_sha": "b4c7eeb11f2b38e21a66fbeb57e921fec991137672d1670581f060370556c273",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9418fe69469835ff245059d0ce7c654e0b173ff987d00ea370ec7c737ca219ff",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "turns-warm": {
-      "outcome_sha": "21e6992058975e99ff6ec24b66a93fc2bc099e17c350c4d04af3c9e264479745",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "cf1f5daa8d2eeca1d5a667f51d166105de022d5f13df0f0721305cbff9c9a131",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "uid-bindings-new": {
-      "outcome_sha": "75164b925cd8a90c34ced6d3bca7c028869aa1a28af23f71145f1e24a521fa02",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "f74094faed331cbc6ac57f86e16ca8e17790717216846bac9359239d913bbac1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "uid-bindings-new-occurrence": {
-      "outcome_sha": "750512c61431425e257610243b5cb75e2562aad15698d593340cbe09bec1fcef",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "203c04fa99242944eb800fe1b877068e95761e4ecc59b7b4ac9db5ce08dab045",
+      "reason": "#1674: a message with a known host id, the same text and another time is not stored a second time; one stored row less, the four bindings are unchanged. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "uid-bindings-replay": {
-      "outcome_sha": "97bc59f1a6d715247b206224d2b831a9b68faab4527475b3be626d39c513a229",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c1536d7f3a1767c77ebe7b5f396df7bb183f8343cfb6052ecf104176881c1c5b",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-changed": {
-      "outcome_sha": "ce0e1820a4a091935d09074aa68b12d77663cf2dcd6c4fc53e91da6ff255a3db",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9fa4b146751dadac0722f9b955e3eb7ec1fa84456b4cb183236bb371f6a649c1",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-delta": {
-      "outcome_sha": "e50dff5b292e9810f25e44a5cdbc7ef6acb66bb5abebcdfc85fbe374877a9321",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "5aec8075ec16570249c19f407342e71daa2332bbf4dc195d11a3f7647e361ea4",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-full": {
-      "outcome_sha": "0f5bbbf36b7a904de099a2a69d67f9bbb2c20dbe182ac78b645948f7d48fefc4",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "9e309b3f7fabffa10c544d8e4a0790b3e27fd0722fcf32802dcc20fa46b15e3a",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-new": {
-      "outcome_sha": "e219783ade1e4bab8172ccfd4b496a521e723068733667ec1b82b826e0f72ec3",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then whitespace-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "489cb0c133c44ad699dc9a0753e4db74f61cffbcaba4e8b9b16c75104e571cb9",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then whitespace-new: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-prefix": {
-      "outcome_sha": "def901a3960233e999c74da550924e5b8f079ac5a4888288022c09357bdd867d",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "c587afdd867465638f1f7a4f64181a014c6884d10a3779ea2cc13e835a8e145c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-rewrite": {
-      "outcome_sha": "07cba92a35eb73d5d1d5abd4d02563567a698cc1f06c0a254131093005214990",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then whitespace-rewrite: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links)"
+      "outcome_sha": "1bd5eb40e845e88734af251a4865cc6bd2fb35a79b81cee979beee349ed79e26",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed; then whitespace-rewrite: adds possible_replay_of 6->5 (#2305 P1h PR5 cursor-0 batch links). #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-suffix": {
-      "outcome_sha": "159ac3c4062b1deb9e99356ecea55b7b8895542736b8ea53ff5b7724fcc0d295",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "62aa11892751735528b1cb6d0dc0fad5b0e6a272d9df4e506f1083f85e442219",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     },
     "whitespace-warm": {
-      "outcome_sha": "d87c009c9995b4fba0dea72f6b6c9dc9acbd29683a49d277b3820cf60068ad63",
-      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed"
+      "outcome_sha": "993bb06f7a9d7abce5d16b61a9267df14a1764572561f82d6b3e5043f5c2905c",
+      "reason": "#1894: trace config fingerprints keep only values that differ from the pinned defaults; no other outcome changed. #2126 / PR #2162: add the IPv4 Ollama default observation to the pinned trace config. PR 3631: rollup_paged_read_enabled defaults to true; the pinned trace baseline keeps false, so config observations record the change"
     }
   },
   "compress": {
+    "cover-note-hidden-backlog": {
+      "outcome_sha": "3407bbe68ea6bddbf93c5b3dbf8abf720f804ae8f8a00fb7b18c115ae0b56773",
+      "reason": "#3081: opt-in hidden backlog above the threshold publishes a cover note with stored source IDs and level-0 provenance."
+    },
     "externalized-transcript-gc": {
       "outcome_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "#1246 v0.30.0 removes transcript GC behavior and its writer/lock scenario."
@@ -804,11 +824,11 @@
     },
     "leaf-phase-rescue-keeps": {
       "outcome_sha": "d7f10b5f2700d47697d5076b68477e8c1e736a67b35594f9bf49a196981929e2",
-      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed"
+      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed. R3a: event-span columns written at publication (#3333)"
     },
     "no-system-prompt": {
       "outcome_sha": "0c04f94f5af44939dade808d7f533d1adcd421c421f71b0762f40e98e36a6477",
-      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed"
+      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed. R3a: event-span columns written at publication (#3333)"
     },
     "publish-advance-gc-nonlock": {
       "outcome_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -820,23 +840,419 @@
     },
     "retained-tail-occurrence-escape": {
       "outcome_sha": "ac5249e2a79396f83338a2e1aefee0308ddc3cd0eedb22ea5b402022ab8d016b",
-      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed"
+      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed. R3a: event-span columns written at publication (#3333)"
     },
     "stop-reason-retained-escape": {
-      "outcome_sha": "8c120e5031d2786085658d5773f48b5bdbe7b871f0195d3805b81779c1a76dd8",
-      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed"
+      "outcome_sha": "53bd0eb5710e362e7515468860823ef6c5e66e4fbcf9faed60c0c1183cbd607d",
+      "reason": "#2895: head no longer nests the summary prefix: the re-assembled head carries the summary prefix once, not twice; no other outcome changed. R3a: event-span columns written at publication (#3333); #3006: the second pass read 2,727 characters of messages without a stored row, could not save the summary and only cleaned the list (17 rows to 16). Such a leaf now counts as empty, so the pass takes the shown messages in (#1162) and compacts.; #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
     },
     "stub-first-exit": {
       "outcome_sha": "53a294c5cd980bb9f375840fbd0f627ca0ebc1608c347334088bbb5a864e6bec",
-      "reason": "fix (a): the stub-only exit returns the host's head byte-identical and replaces only stubbed tool rows; stored rows unchanged"
+      "reason": "Fix (a) preserves the host head and stubs eligible tool results. The ingest cursor follows the returned rows."
     },
     "sweep-stub-first-exit": {
       "outcome_sha": "53a294c5cd980bb9f375840fbd0f627ca0ebc1608c347334088bbb5a864e6bec",
-      "reason": "fix (a): the stub-only exit returns the host's head byte-identical and replaces only stubbed tool rows; stored rows unchanged"
+      "reason": "Fix (a) preserves the host head and stubs eligible tool results. The ingest cursor follows the returned rows."
     },
     "transcript-gc-locked": {
       "outcome_sha": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "reason": "#1246 v0.30.0 removes transcript GC behavior and its writer/lock scenario."
+    },
+    "budget-partial-pass": {
+      "outcome_sha": "2fe95f2489c82591d991b077baef769160f5eb85d12f351a6f3d7180e4cfe0a7",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "condensation-levels": {
+      "outcome_sha": "3f5a0469420ee7a4610e8ac5b75517c1ce2d1d1619b28038b67785e229fcb74f",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "condensation-publication-locked": {
+      "outcome_sha": "a93a33a9644b739148c6c61db3e7f3196d9e5f1e2689dea8d701eeff8ecd37af",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "condensation-spends-soft-budget": {
+      "outcome_sha": "9ee2e6cab5c52edc789d660d141936c0309391d8875e260631f9e9e1350231d3",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "context-length-rescue": {
+      "outcome_sha": "8e77c43b4434af94a8206d7aa407cd83164c81d7b75589eac6a3db0a38a0a21c",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "default-sweep-target": {
+      "outcome_sha": "8fbd0f97c1b609cbf9179c73a39d8fb619b415173a3f6f5f2b1bc862960a0ab9",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "deferred-critical-small-backlog": {
+      "outcome_sha": "a4f4573660cdd7701dc659757b59e4ebc49f1f14831f869b82471b776af4e774",
+      "reason": "#3072. The observed 190,000 exceeds the effective 100,000 cap even though the list counts 5,147. B2 raises recovery cap 1 → 50,000, so committed assembly writes replay metadata before debt clears."
+    },
+    "deferred-maintenance": {
+      "outcome_sha": "a1707609cf02871cfaef0afb00698151007077615adf5703a0fd8a684236221f",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dependent-nonreply-barrier": {
+      "outcome_sha": "a8a3290d35b009d5cb4f109c49bff03f7f4739840b32dcfd160de6a3799d4682",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dependent-only-leaf": {
+      "outcome_sha": "5ff208e29125b7465c931f470d245c6fcb2df4fac215746052891e8395013933",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dynamic-forced-overflow": {
+      "outcome_sha": "88574cb23b5c93ca7c4d7db85f996e26cb858362264238bbd452f7af58991e69",
+      "reason": "#3072. B2 raises recovery cap 1 → 1,000, allowing the committed view and its replay metadata to precede the leaf-finish log."
+    },
+    "dynamic-fresh-tail-yield": {
+      "outcome_sha": "51fb168979a37bc564500038a8d65d6a02bf482bc71dc0fd5fe07b151548fdfc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dynamic-leaf-passes": {
+      "outcome_sha": "b60ef2ade9c621881e6b061cd347b27a14c8a8346dc4b242a4bb8033b87f531b",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dynamic-raw-drained": {
+      "outcome_sha": "93dae49821c93eff7cf972e37ff7d45395da4f3769e74de8d55367fea40e29aa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "dynamic-small-backlog-yields": {
+      "outcome_sha": "96d6fca59733a1fdc1e07d084f1c24b360b4d3da13f5da605c05dc84804bed36",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "dynamic-threshold-reached": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "escalation-level-three": {
+      "outcome_sha": "5c6e9da2dd111db400276822a07c789c6a3b30cc2348578210cf646d18c6e5a3",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "escalation-level-two": {
+      "outcome_sha": "e85f37d5cfef584006219ceb21df78700e8f2d47a6f4770019c17f4f8c17c3bc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "explicit-focus": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "externalized-payloads": {
+      "outcome_sha": "24f32a37d05e79177a8814d26a1cd1ff81c015477285baf3da23d394922c951d",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-callable-telemetry": {
+      "outcome_sha": "155d7fedff145a38d644b0cac8e106908aaa4ae45a4ae57c1b01c75553d58042",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-condensation-lock": {
+      "outcome_sha": "a93a33a9644b739148c6c61db3e7f3196d9e5f1e2689dea8d701eeff8ecd37af",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-condensation-nonlock-error": {
+      "outcome_sha": "90bbe3f7a45b234c47034b0d2184278ad7a75c7be5f5b5a57246635f91d19c00",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-post-drain-read-error": {
+      "outcome_sha": "db90477b7ef8a8b4b00c63423746b1c100df4b3cb7915573a9b9ecabef818bfe",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-promoted-keys": {
+      "outcome_sha": "99d959bdbbecc133a8ddfb5e0b7d2db215993f0758adb200968cbe106bc2ecbc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "finish-repeat-condensation-skipped": {
+      "outcome_sha": "a9c0e030a6af7776a686df3e6acaa85d61ebb39f331a83a7b9a72582567d3451",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "forced-overflow": {
+      "outcome_sha": "88574cb23b5c93ca7c4d7db85f996e26cb858362264238bbd452f7af58991e69",
+      "reason": "#3072. B2 raises recovery cap 1 → 1,000, allowing the committed view and its replay metadata to precede the leaf-finish log."
+    },
+    "fresh-tail-yield": {
+      "outcome_sha": "3690526492c86674f5ce798d0c26aeb40af21eaf98e5e108f56de4aa93a984fa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "generated-dependent-replies": {
+      "outcome_sha": "4c34b39282cf7b0bb328e8cb33a81a0b0ef9dbfec1adea3b35c854be17f3edec",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "hidden-owned-backlog": {
+      "outcome_sha": "4c0d2ee364931b396b596c95eb0bd1104cc2bf8f8561b3da17c4e9a40a83d9cc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "identity-anchor": {
+      "outcome_sha": "269a9d333f3b898da8bd8a9aea75e1fd4b3ecd1333e858d88f1faa76ea04da14",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "identity-anchor-disabled": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "ignored-message-dependents": {
+      "outcome_sha": "63eb95beb0be21a73b9b7aaa7284aebdb20de7c4701ae98eaf2cde3c7fafe07a",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "ignored-tail-unknown-role": {
+      "outcome_sha": "5f67affa4ba02fe1b17d021905206e3dec2ff4412666a3083e3694baec6d5ebf",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "ignored-unknown-role": {
+      "outcome_sha": "edb795c0c3ca715936fedae32ef43a14d86eee8e149ebc852add40664bca56b7",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "leaf-automatic-no-sweep": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-no-host-token-count": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-pass": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-phase-budget-after-leaf": {
+      "outcome_sha": "3690526492c86674f5ce798d0c26aeb40af21eaf98e5e108f56de4aa93a984fa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-phase-data-error-after": {
+      "outcome_sha": "3690526492c86674f5ce798d0c26aeb40af21eaf98e5e108f56de4aa93a984fa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-phase-dependent": {
+      "outcome_sha": "b92e261d88c50de68326220ec0899717b2530687beebd387a999bed7dbc6c1cc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "leaf-phase-soft-extraction": {
+      "outcome_sha": "155d7fedff145a38d644b0cac8e106908aaa4ae45a4ae57c1b01c75553d58042",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "legacy-filtered-backlog": {
+      "outcome_sha": "037a8b55e717036ee6ad4cd7eba41c546df02468f2601be929ef8c08212f6e4a",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "legacy-filtered-eof-dependents": {
+      "outcome_sha": "7026a0df3cfffa9628a2b8cf9e5934c75a0efd8c69d09a5bce50151e1dccc63a",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "legacy-filtered-tail-dependents": {
+      "outcome_sha": "21cf4bd2a611cf5c4ff9f0830ff6398eac49ccceba2a07435e840a6778c3129f",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "lifecycle-publication-conflict": {
+      "outcome_sha": "d91fdb93d224671bd25254902587d9f49592ce1898b58d9e3353e5f8c39fa449",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "objective-cap-too-small": {
+      "outcome_sha": "50d190112bd69930ae7f32acabda669c1180205093437f0b78c159a67637df45",
+      "reason": "#3072. The cap still cannot fit the newest user in the committed view. The floor logs a shortfall and returns recovery context."
+    },
+    "optional-extraction-host-unavailable": {
+      "outcome_sha": "69bbaa297438df668781db47d55da0bbdf3265277f9cce8cf88ba6fdfd755583",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "persisted-volatile-no-pattern": {
+      "outcome_sha": "5a85d6b0b0dd1b15a5d3ec1f27faab7faa13f5c0191e3bed486182571e7a99d8",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "post-leaf-condensation-rejected": {
+      "outcome_sha": "155d7fedff145a38d644b0cac8e106908aaa4ae45a4ae57c1b01c75553d58042",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "post-leaf-publication-conflict": {
+      "outcome_sha": "16ab431065495037e3acfa895d68bae86ae6c96f296a157c9cf1aee06c4e78fb",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "pre-leaf-frontier-read-error": {
+      "outcome_sha": "c67eb158e038fc5bcfd9326739dede0b3621862ea1eadbfc1457ed7dced22864",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "pre-leaf-publication-locked": {
+      "outcome_sha": "225ad65420d701f0f8b6879984ab107ab0437d6af38a3f5d165237b68ca91781",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "prepared-leaf-promotion": {
+      "outcome_sha": "99d959bdbbecc133a8ddfb5e0b7d2db215993f0758adb200968cbe106bc2ecbc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "prepared-leaf-route-rejected": {
+      "outcome_sha": "a8a3290d35b009d5cb4f109c49bff03f7f4739840b32dcfd160de6a3799d4682",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-deferred-short": {
+      "outcome_sha": "06dd3e176762c6f2066a9a3bbfd1f87586a9fa54a81e49ab416183a926136a31",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-dynamic-empty": {
+      "outcome_sha": "12c96cc6768ca9e6cbb667acfba3d486855bf55f220960d98356f555536d6d16",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-hidden-drain": {
+      "outcome_sha": "4e1354aa0ba5e5508fa97d01c550ec11d35729f5da5f8c8cb18e9069e190b156",
+      "reason": "#3081: after the first normal call, messages that the chat no longer shows go in larger blocks: three calls and summaries instead of seven. Stored messages, lifecycle and cursor are unchanged."
+    },
+    "publish-advance-nonlock": {
+      "outcome_sha": "4877947742649799b4353e218ad3674f710080c82fd3cdcdade7cf4a3a6582ca",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-promote-continue": {
+      "outcome_sha": "c9d21c53382b450e6f74cf7fed8e6af5fc937e9b2fcc6edef4429bdbe0cf7585",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-promote-low": {
+      "outcome_sha": "6912d7d1077b4cd5c7060ff26edb9ed670e6101233718aaff494a942f8f9330f",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-binding": {
+      "outcome_sha": "eddb36fac9662fc3844d083ffd22775e6dccaed077be953471f17a8ba0337338",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-coverage": {
+      "outcome_sha": "a8a3290d35b009d5cb4f109c49bff03f7f4739840b32dcfd160de6a3799d4682",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-fence": {
+      "outcome_sha": "eddb36fac9662fc3844d083ffd22775e6dccaed077be953471f17a8ba0337338",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-frontier": {
+      "outcome_sha": "eddb36fac9662fc3844d083ffd22775e6dccaed077be953471f17a8ba0337338",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-retry": {
+      "outcome_sha": "c9d21c53382b450e6f74cf7fed8e6af5fc937e9b2fcc6edef4429bdbe0cf7585",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "publish-advance-publish-route": {
+      "outcome_sha": "a8a3290d35b009d5cb4f109c49bff03f7f4739840b32dcfd160de6a3799d4682",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "replayed-summary-scaffold": {
+      "outcome_sha": "6cff244a4f96e798b07f124dfbef0d7368d8088c3408b39620ae9c59dccb3f54",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "resume-after-interruption": {
+      "outcome_sha": "e6cff1d5950657b5b85d1cfcf9fff440fe392b30723c8e4abc0e10ca9808f0d9",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "resume-unadopted-commit": {
+      "outcome_sha": "6d309d6924c40b29645cd3f1d0879d195e35d44d3c7c66c22a21501b2a626ef3",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "route-unavailable-adopt-commit": {
+      "outcome_sha": "2fd2c49ab5aa308c194b74341807d2f094558e986fd54e839fc536be1755922c",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-deferred-critical-False": {
+      "outcome_sha": "4e5a77643bd2a9327b32581670b8420e5d77f567f7c3c0ccdb8b0d9401a2c7bd",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-deferred-critical-True": {
+      "outcome_sha": "4e5a77643bd2a9327b32581670b8420e5d77f567f7c3c0ccdb8b0d9401a2c7bd",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-prepared-hidden": {
+      "outcome_sha": "4c0d2ee364931b396b596c95eb0bd1104cc2bf8f8561b3da17c4e9a40a83d9cc",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-prepared-input-price-change": {
+      "outcome_sha": "14f8b367d9f7a50f4a8cd54f4aa7b91b131571b7b8f85d3ca0e00e8f41c9ab13",
+      "reason": "R3a: event-span columns written at publication (#3333); then #3191: Image repricing between matching and recheck no longer cuts a prepared slice, so the existing summary publishes without a rerun.; #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "selection-prepared-match": {
+      "outcome_sha": "c9d21c53382b450e6f74cf7fed8e6af5fc937e9b2fcc6edef4429bdbe0cf7585",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-prepared-overflow": {
+      "outcome_sha": "236121d3124dcdd00e31f53212bf44f953458ad6e523a4e817f5db2b4f1b010f",
+      "reason": "#3072. B2 leaves room for the prepared leaf's assembled view, which writes replay metadata before the leaf-finish log."
+    },
+    "selection-prepared-split": {
+      "outcome_sha": "6e8ab0d3dd719fd1f11b8352742f734c645cb55a0951b04189f80fa97b89f6cb",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-pressure-sweep": {
+      "outcome_sha": "91c4b92bf3ce98f3e2dbefb54d60753982f0c3ba816e1b2d4a0fa71a63bba8ba",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "selection-unattributed": {
+      "outcome_sha": "e8ae0ec491113ba88a9e3a8d5be31daf9bb297232b6255ef6539fc4e84d807e5",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "single-small-backlog-yields": {
+      "outcome_sha": "96d6fca59733a1fdc1e07d084f1c24b360b4d3da13f5da605c05dc84804bed36",
+      "reason": "R3a: event-span columns written at publication (#3333); #3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "stop-reason-unattributed": {
+      "outcome_sha": "0d927b63953b37681e99b15ab9b61c80b23f6de6b3f165047fcdfd9a38e66750",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "stop-rejection-after-leaf": {
+      "outcome_sha": "3690526492c86674f5ce798d0c26aeb40af21eaf98e5e108f56de4aa93a984fa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "stop-route-after-leaf": {
+      "outcome_sha": "3690526492c86674f5ce798d0c26aeb40af21eaf98e5e108f56de4aa93a984fa",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "sweep-drain-condense": {
+      "outcome_sha": "155d7fedff145a38d644b0cac8e106908aaa4ae45a4ae57c1b01c75553d58042",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "sweep-fresh-tail-yield": {
+      "outcome_sha": "91c4b92bf3ce98f3e2dbefb54d60753982f0c3ba816e1b2d4a0fa71a63bba8ba",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "sweep-pass-budget": {
+      "outcome_sha": "d79f1a6f77aac32d0384e169497c2d104d8d6b07acebcf0f4cadcfdb5573d521",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "sweep-pre-leaf-condensation": {
+      "outcome_sha": "d1f78a239dd545370a0a7df3d0e35aa5e331b039e9281e879c4f7a75c88b3e0a",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "tool-pair-groups": {
+      "outcome_sha": "8224a31d0b44805394ad8cc69c6cbe790480db0afdf4df8e9f019f5cfec44f9b",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "unattributed-rotated-history": {
+      "outcome_sha": "e8ae0ec491113ba88a9e3a8d5be31daf9bb297232b6255ef6539fc4e84d807e5",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "unknown-window-default-target": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "unthresholded-default-target": {
+      "outcome_sha": "4a8d35bd9eef593387eba2471aac071344409f7ea1cfdef77ae671f7160592ab",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    },
+    "stop-resumed-anchor": {
+      "outcome_sha": "142e3a8e0968bfef2d3498414025a94c2a068aa23b6ddbb36d1f27e94c93dcb4",
+      "reason": "#3586: generated rows carry display_metadata.model_only, as on Hermes >=1.0.3"
+    },
+    "stop-hang-False-True-False": {
+      "outcome_sha": "5319c278cc903af125643514d9e336b64557c3367dc0c31feb3fab28b34ed8d0",
+      "reason": "#3072. B2 leaves room for the caller's view after the hang, so the no-leaf exit returns it without trimming."
+    },
+    "stop-hang-False-True-True": {
+      "outcome_sha": "5319c278cc903af125643514d9e336b64557c3367dc0c31feb3fab28b34ed8d0",
+      "reason": "#3072. B2 leaves room for the caller's view after the hang, so the no-leaf exit returns it without trimming."
+    },
+    "stop-hang-True-True-False": {
+      "outcome_sha": "eddb36fac9662fc3844d083ffd22775e6dccaed077be953471f17a8ba0337338",
+      "reason": "#3072. B2 leaves room for the caller's view after the hang, so the no-leaf exit returns it without trimming."
+    },
+    "stop-hang-True-True-True": {
+      "outcome_sha": "eddb36fac9662fc3844d083ffd22775e6dccaed077be953471f17a8ba0337338",
+      "reason": "#3072. B2 leaves room for the caller's view after the hang, so the no-leaf exit returns it without trimming."
+    },
+    "stop-overflow-no-leaf": {
+      "outcome_sha": "d336c277795492d737e3c3e21b2b09c856b2d58627556bff8fc33aaf1f1698cc",
+      "reason": "#3072. B2 raises recovery cap 1 → 1,000 and the whole one-turn view fits. The no-leaf exit returns it without trimming."
+    },
+    "stop-overflow-no-leaf-trim": {
+      "outcome_sha": "2020f31ff1e0f1987180eba47542f8b91f0b8512743ce1fb5b0f09bb28f38a4a",
+      "reason": "#3072: a forced cap below the whole view still takes the no-leaf trim and retains the latest user turn."
     }
   },
   "reconcile": {
@@ -847,6 +1263,122 @@
     "tools-full": {
       "outcome_sha": "cd50fafa647f27c8f5dd6f867d5e7aea1db330980ffed21fb052dbb9d5533007",
       "reason": "#2886: binds the durable tail; main stored it again (returns cursor 4, reason 'replayed durable tail', where main returned cursor 0)"
+    }
+  },
+  "assembly": {
+    "compress-scaffold": {
+      "outcome_sha": "a12c6356a5ccc7cf5cb6d27bd66f1ab4207bea1b182e7ceebcef509fc4db5ed7",
+      "reason": "R3a: event-span columns written at publication (#3333)"
+    }
+  },
+  "backfill": {
+    "chunks/apply-empty": {
+      "outcome_sha": "b6b3d0bc8f35211b1131b9cf8c3cf8137761b6e8b0953fd18d39c97aa5467a8b",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/apply-one": {
+      "outcome_sha": "b4bf448fda5cc0558a28479de114e304a8026f78ee842df1b5519926b3ca5808",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/budget-after-page": {
+      "outcome_sha": "e2e89b73d537290e87e831ff2b66cd023073a97d7a5b7599823060b8bde4bcdf",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/cloud-apply-consent-on": {
+      "outcome_sha": "9b721ca06a1f7e21df9060e8f95d289337568cf731c35093ab9c95190ded48d4",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/contextual-model-cap-and-estimates": {
+      "outcome_sha": "00d57bcd60897529745f4f74bbf2b803008562363b9e0aabc77129f3e628b230",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/identity-switch-before-dispatch": {
+      "outcome_sha": "02b97213eeb9999133acadf3c56404f091a529bf1a5844f679b43f3b4beb770e",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/incremental-boundary-resume": {
+      "outcome_sha": "76df4ba7cb9d98e23dff2c9ba0930bd67ad64a533f830170b951abc352909c2b",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/incremental-revision-gap-checkpoint": {
+      "outcome_sha": "d78e6e2c83e6d524a032c8ad266a1674bac95a62835da6cf110b5133ad57cb26",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/invalid-accepted-index": {
+      "outcome_sha": "c81d63529fc70becb8d81a09956700266aed2cc36ddcadfc6628f27507de01d8",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/invalid-dispatch-index": {
+      "outcome_sha": "987c555d60c7ba5377c58f06d90d87b6a0e015df4203ef30557de2d765797a17",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/lease-renew-lost-after-page": {
+      "outcome_sha": "e6d2738131eaac056d7f903db4119ea5b7d55125c75f61275f57d9bfdc37a7c0",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/limit-then-reopen-resume": {
+      "outcome_sha": "841ef5d8a10b414bb128005650d1664721ef61429067c21944cf37f85e73161c",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/page-B": {
+      "outcome_sha": "092e729a7a54bb4a7c3c610a8f90ecab20c6bca2516b8867187afca01b26c5de",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/page-B-minus-1": {
+      "outcome_sha": "a2681c39d28b6412593fcc6f00825b4195848018814e3a35555d6eb548f8df2a",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/page-B-plus-1": {
+      "outcome_sha": "7a8c45797df42be042ad2397960c2e69f1f82ee3d992edddcd2e532ee513fc00",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/provider-ambiguous-after-subbatch": {
+      "outcome_sha": "f96c62f8ef1a43f40995bceb54b2d477c6829254e805d17882910c1ce16ba503",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/provider-auth-rejection": {
+      "outcome_sha": "c01696700618d39dfcc2ea9988252e6af894e12c38eea54ce22dd1aa4b6d47eb",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/provider-mismatch": {
+      "outcome_sha": "5250e8151ba582f74221e616107e08aab5199cb423c151df0a0e3afa0f1b89f6",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/provider-missing": {
+      "outcome_sha": "be95e905ea089e7f4592939c639e91f1b0a1f7f3c6de91686425bbed93090401",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/publication-identity-superseded": {
+      "outcome_sha": "49ea6e377c70722f8aa5db42b684aafc72b0f5bbfef5b3c5cda7c0e2714285d1",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/publication-owner-loss": {
+      "outcome_sha": "ea1a4259ce78b7674058305c68f6c21ce49301c7e6db0f9be68223a2a21c72f8",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/publish-call-error": {
+      "outcome_sha": "028e77b97641bdaadf5ee9cf6d30d0c9907d9e8534b8ff6710050449bcf3405a",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/publish-row-error": {
+      "outcome_sha": "6cab0e8eedf126c233bf70502ce38dab44c04afcb11bc7be07489021a3b834c9",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/release-failure": {
+      "outcome_sha": "457fba9d934a8818afedceae177a7096f4432e6ee528423b68505e3fc97852e1",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/stop-after-accepted-subbatch": {
+      "outcome_sha": "3e887e6503249b5a060583763212bceb855155e928510b31c43198f7f76b7bb2",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/stop-before-dispatch": {
+      "outcome_sha": "e3c2a2a7e8aaca5428f3845c2d14c200e4b0b906bd1f49e1a8a163e0ad041d58",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
+    },
+    "chunks/unresolved-request": {
+      "outcome_sha": "70633d0bcad6b9cf4b1bcdcadd853782c622e53827b98c67e71577326352a7e3",
+      "reason": "#3359: the chunk catch-up record gains scan_max_store_id and pending_at_scan; no event was added or removed and no other outcome changed."
     }
   }
 }

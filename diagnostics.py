@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import closing
+import logging
 from sqlite3 import connect
 from pathlib import Path
 from typing import Any
@@ -12,9 +13,80 @@ from .config import companion_enable_command, containment_base_dir
 from .db_bootstrap import SQLITE_WAL_RESET_ACTION, sqlite_wal_reset_warning
 
 
+logger = logging.getLogger(__name__)
+
+
 DOCTOR_ACTION_SAFE_IGNORE = "safe/ignore"
 DOCTOR_ACTION_INSPECT = "inspect"
 DOCTOR_ACTION_BACKUP_FIRST_CLEANUP = "backup-first cleanup"
+
+
+def hidden_rows_left_estimate(rows: int | None) -> str:
+    return "unknown" if rows is None else f"at most {rows:,}"
+
+
+def hidden_rows_left_observation(last_pass: dict[str, Any]) -> str:
+    return (
+        f"hidden_rows_left: {hidden_rows_left_estimate(last_pass.get('hidden_rows_left'))} "
+        "(compaction works through these stored messages first; the chat gets shorter only after them. "
+        "/new starts a fresh chat, and this one stays searchable)"
+    )
+
+
+def cover_note_opportunity(engine, last_pass: dict[str, Any]) -> str:
+    """Estimate the reported hidden backlog on demand, using its current session."""
+    from .store_complete import _MESSAGE_WEIGHT
+
+    if getattr(engine._config, "cover_notes_enabled", False):
+        return ""
+    threshold = getattr(engine, "_cover_note_threshold", None)
+    frontier, rows = last_pass.get("frontier_store_id"), last_pass.get("hidden_rows_left")
+    if threshold is None or not isinstance(frontier, int) or not isinstance(rows, int) or rows <= 0:
+        return ""
+    try:
+        tokens = engine._store.connection.execute(
+            f"""SELECT COALESCE(SUM({_MESSAGE_WEIGHT}), 0) FROM (
+                SELECT token_estimate, content FROM messages
+                WHERE session_id = ? AND store_id > ? AND role != 'system'
+                ORDER BY store_id LIMIT ?
+            ) AS m""",
+            (engine.current_session_id, frontier, rows),
+        ).fetchone()[0]
+        if tokens <= threshold():
+            return ""
+    except Exception:
+        # An estimate that cannot be made (a closed store, a database error) leaves the line out.
+        return ""
+    guide = plugin_docs_url("docs/operator-guide.md", _plugin_metadata()["version"])
+    return (f"About {tokens:,} hidden tokens. LCM_COVER_NOTES_ENABLED can write a note with no message content. "
+            f"The messages stay stored and searchable. See the operator guide at {guide}.")
+
+
+def _is_damage(exc: BaseException) -> bool:
+    """SQLite says that the file itself is damaged; a lock or a full disk is another error."""
+    name = getattr(exc, "sqlite_errorname", "")
+    return name.startswith("SQLITE_CORRUPT") or name == "SQLITE_NOTADB"
+
+
+DAMAGED_STORE = "LCM-X cannot read its store"
+DAMAGED_INDEX_STEP = "only a search index is damaged; `/lcm doctor repair apply` makes a backup and rebuilds it"
+
+
+def damaged_store_step() -> str:
+    page = plugin_docs_url("docs/operations/recover-damaged-store.md", "")  # on main: it exists, and is the newest advice
+    return f"the user stops every Hermes process, then follows {page}"
+
+
+def damaged_store_answer(engine: Any, exc: BaseException) -> str | None:
+    """What a tool or a ``/lcm`` command says when it fails on a damaged store; None for any other error.
+
+    Hermes logs the error of a plugin command and shows the user nothing, so LCM-X has to answer itself.
+    """
+    if not _is_damage(exc):
+        return None
+    logger.warning("LCM-X cannot read its store %s: %s", engine._db_path, exc)
+    return (f"{DAMAGED_STORE}: {exc}\ndatabase_path: {engine._db_path}\n"
+            f"next step: {damaged_store_step()}")
 
 
 def fresh_sqlite_check(engine: Any, pragma: str) -> tuple[bool, str]:
@@ -26,8 +98,7 @@ def fresh_sqlite_check(engine: Any, pragma: str) -> tuple[bool, str]:
             row = conn.execute(f"PRAGMA {pragma}").fetchone()
         return bool(row and row[0] == "ok"), str(row[0]) if row else "no response"
     except Exception as exc:
-        name = getattr(exc, "sqlite_errorname", "")
-        if name.startswith("SQLITE_CORRUPT") or name == "SQLITE_NOTADB":
+        if _is_damage(exc):
             return False, f"error: {exc}"
         try:
             row = engine._store.connection.execute(f"PRAGMA {pragma}").fetchone()
@@ -63,7 +134,15 @@ def state_db_path_for_engine(engine: Any) -> Path:
             Path(hermes_home) / "state.db",
             description=f"hermes_home {hermes_home}",
         )
-    db_path = Path(getattr(engine._store, "db_path", Path.home() / ".hermes" / "lcm.db"))
+    from .config import resolve_hermes_home
+
+    db_path = Path(
+        getattr(
+            engine._store,
+            "db_path",
+            resolve_hermes_home(getattr(engine, "_hermes_home", None)) / "lcm.db",
+        )
+    )
     return _enforce_state_db_containment(
         db_path.parent / "state.db",
         description=f"state database fallback from LCM database {db_path}",
@@ -142,9 +221,12 @@ def doctor_guidance_for_check(check: dict[str, Any]) -> dict[str, Any] | None:
         warning_only = True
         rationale = "an inactive process is a configuration/load warning; no stored data is at risk"
     elif name == "database_integrity":
-        command = ("rerun on a fresh connection or after a restart; restore only if that check also fails"
-                   if "long-lived connection; unconfirmed" in str(detail) else
-                   "stop and inspect the SQLite database path; restore from backup if integrity_check is not ok")
+        if "long-lived connection; unconfirmed" in str(detail):
+            command = "rerun on a fresh connection or after a restart; restore only if that check also fails"
+        elif str(detail).startswith("fts5:"):  # SQLite checks the search indexes last: the tables themselves are fine
+            command = DAMAGED_INDEX_STEP
+        else:
+            command = damaged_store_step()
     elif name == "schema_core_tables":
         command = "verify HERMES_HOME/LCM_DATABASE_PATH points at the intended LCM database before repair or restore"
     elif name in {"messages_fts_integrity", "nodes_fts_integrity", "fts_index_sync"}:
@@ -162,9 +244,13 @@ def doctor_guidance_for_check(check: dict[str, Any]) -> dict[str, Any] | None:
         warning_only = True
         rationale = "the linked SQLite version can lose whole recently committed transactions in WAL mode with several connections"
     elif name == "sqlite_storage":
-        command = ("rerun on a fresh connection or after a restart; restore only if that check also fails"
-                   if "long-lived connection; unconfirmed" in str(detail) else
-                   "inspect journal/quick_check output and database/WAL size; restore from backup if SQLite reports corruption")
+        if "long-lived connection; unconfirmed" in str(detail):
+            command = "rerun on a fresh connection or after a restart; restore only if that check also fails"
+        elif isinstance(detail, dict) and str(detail.get("quick_check")).startswith("fts5:"):
+            command = DAMAGED_INDEX_STEP
+        else:
+            command = ("inspect journal/quick_check output and database/WAL size; if SQLite reports corruption, "
+                       + damaged_store_step())
     elif name == "payload_storage":
         missing_refs = 0
         heartbeat_rows = 0
@@ -257,6 +343,9 @@ def doctor_guidance_for_check(check: dict[str, Any]) -> dict[str, Any] | None:
                 action = DOCTOR_ACTION_INSPECT
                 command = "inspect background model preparation; run `/lcm embed warmup` if preparation fails, then re-run `/lcm doctor`"
                 rationale = "local model preparation is in progress; full-text recall is active"
+        elif isinstance(detail, dict) and detail.get("cloud_setup") and detail["cloud_setup"] == detail.get("reason"):
+            # The cloud setup item below supplies the action for this warning.
+            return None
         elif status == "warn":
             action = DOCTOR_ACTION_INSPECT
             command = (
@@ -312,12 +401,21 @@ def doctor_guidance_for_check(check: dict[str, Any]) -> dict[str, Any] | None:
         if isinstance(detail, dict) and (latest := detail.get("hidden_only_last_pass")):
             leaves = latest["leaves"]
             leaf_label = "leaf" if leaves == 1 else "leaves"
-            hidden_command = "inspect lcm_status hidden_only_streak and hidden_only_last_pass to track the frontier"
+            remaining = latest.get("hidden_rows_left")
+            hidden_command = (
+                "inspect lcm_status hidden_only_streak and hidden_only_last_pass to track the frontier, "
+                "or start a fresh chat with /new. The old chat stays searchable with lcm_recall "
+                "and with lcm_grep using session_scope=all"
+            )
             hidden_rationale = (
                 "Compaction is summarising stored rows the host no longer shows, so the host's context will not "
                 "shrink until the walk reaches rows the host still holds "
                 f"({detail['hidden_only_streak']} hidden-only passes, frontier store id {latest['frontier_store_id']}, "
                 f"latest pass published {leaves} {leaf_label}) (#3081)."
+            )
+            hidden_rationale += (
+                " The remaining stored message count is unknown." if remaining is None
+                else f" There are {hidden_rows_left_estimate(remaining)} stored messages left."
             )
             if detail.get("passes", 0) >= 3:
                 command = f"{hidden_command}. Also {command}"
@@ -381,12 +479,48 @@ def doctor_guidance_for_check(check: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def doctor_guidance_for_checks(checks: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Return actionable guidance for warning/failing lcm_doctor checks."""
+    """Return check guidance and any additional cloud setup guidance."""
     guidance = []
     for check in checks:
         item = doctor_guidance_for_check(check)
         if item is not None:
             guidance.append(item)
+        try:
+            if check.get("check") != "embedding_provider_health" or check.get("status") == "pass":
+                continue
+            detail = check.get("detail")
+            command = detail.get("cloud_setup") if isinstance(detail, dict) else None
+            if not command:
+                continue
+            registration_failed = command.startswith("registration failed: ")
+            setup_differs = command.startswith("this process's setup differs")
+            if registration_failed:
+                command = (
+                    f"{command.rstrip('.')}. The background pass retries after the retry hold on a later turn "
+                    "or session bind. Check the configured embedding models, provider credentials and endpoint, "
+                    "and database access."
+                )
+            elif setup_differs:
+                command += (". Restart this process or fix its settings. Check the embedding settings "
+                            "of processes that share this store.")
+            if detail.get("embedding_identity_stale") and not setup_differs:
+                command = f"{command.rstrip('.')}. The background pass handles registration. "
+                if registration_failed:
+                    manual_summary = (", including `/lcm embed backfill --apply` for stale summaries"
+                                      if "summary" in detail.get("stale_tasks", ()) else "")
+                    command += f"The listed commands also work while registration keeps failing{manual_summary}."
+                else:
+                    command += "The listed commands are only needed when automatic catch-up is off."
+            guidance.append({
+                "check": "embedding_cloud_setup",
+                "status": check["status"],
+                "action": DOCTOR_ACTION_INSPECT,
+                "operator_action": command,
+                "warning_only": True,
+                "rationale": "cloud embedding setup affects semantic recall only",
+            })
+        except Exception:
+            logger.debug("Cloud embedding doctor guidance failed", exc_info=True)
     return guidance
 
 

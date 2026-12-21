@@ -17,14 +17,16 @@ PROFILE_REFUSAL = (
 )
 OWNERSHIP_REFUSAL = (
     "The command could not prove ownership of this session's LCM engine; "
-    "retry after the session has started."
+    "retry after the session has started. "
+    "Run the command inside the chat itself; a separate process is not bound to the session."
 )
 
 # Literal classification: unknown paths and extra arguments default to writes;
 # preset show is the sole argument-bearing read exception.
 READ_COMMANDS = (
     None, "", "status", "help", "doctor clean", "doctor clean lifecycle",
-    "doctor source", "doctor retention", "rotate", "rollups", "preset show",
+    "doctor source", "doctor retention", "doctor retention archive",
+    "rotate", "rollups", "preset show",
     "preset suggest", "  PRESET  SHOW  example  ",
 )
 WRITE_COMMANDS = (
@@ -117,6 +119,7 @@ RENDERERS = (
     "_status_text", "_help_text", "_doctor_text", "_doctor_clean_text",
     "_doctor_clean_lifecycle_text", "_doctor_source_text", "_doctor_retention_text",
     "_doctor_clean_apply_text", "_doctor_clean_lifecycle_apply_text",
+    "_doctor_retention_archive_text",
     "_doctor_repair_text", "_doctor_repair_apply_text", "_doctor_repair_level3_text",
     "_doctor_repair_level3_apply_text", "_doctor_repair_schema_stamp_text",
     "_doctor_repair_schema_stamp_apply_text", "_doctor_source_apply_text",

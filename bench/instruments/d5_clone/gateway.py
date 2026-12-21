@@ -178,6 +178,9 @@ def edit_copy_routing(host_db, conversations, *, sessions_dir, run_dir, provider
     return {"sessions": len(changes), "routing_rows": len(changes), "changes": changes, "stored_route_providers": sorted(providers)}
 
 
+STARTUP_GRACE_S = 30  # Gateway.start: the longest wait for a first /health answer, whatever the caller's timeout.
+
+
 class Gateway:
     def __init__(self, host_bin, home, env, run_dir, *, provider_port, allow_unsandboxed=False):
         """The gateway may reach only the provider's loopback port and unix sockets inside run_dir."""
@@ -199,7 +202,9 @@ class Gateway:
             raise ValueError("gateway home and port file must be inside run_dir")
         argv = [str(self.host_bin / "hermes"), "gateway", "run", "--no-supervise"]
         if sandbox.available():
-            argv = sandbox.wrap(argv, ports=[self.provider_port], socket_roots=[self.run_dir])
+            # The live agent's home is never touched, not even a directory stat (as for the replay and the doctor).
+            argv = sandbox.wrap(argv, ports=[self.provider_port], socket_roots=[self.run_dir],
+                                deny_paths=sandbox.live_homes())
         elif not self.allow_unsandboxed:
             raise RuntimeError("sandbox unavailable; refusing unsandboxed gateway")
         self.run_dir.mkdir(parents=True, exist_ok=True)
@@ -209,8 +214,11 @@ class Gateway:
             self.process = subprocess.Popen(["/usr/bin/nice", "-n", "19", *argv], env=self.env, cwd=self.home,
                                             stdout=output, stderr=subprocess.STDOUT, start_new_session=True)
         self.exit_code = None  # A new gateway: the next stop() must signal it.
-        deadline, restoring = time.monotonic() + timeout, "never read"
-        while time.monotonic() < deadline and not self._exited():
+        launch, restoring = time.monotonic(), "never read"
+        # The caller's timeout bounds a gate that was read; a gateway that has not answered /health yet (slow start
+        # under load at nice 19) gets up to STARTUP_GRACE_S before it is called "never read".
+        deadline, grace = launch + timeout, launch + max(timeout, STARTUP_GRACE_S)
+        while time.monotonic() < (grace if restoring == "never read" else deadline) and not self._exited():
             try:
                 if self.port_file.stat().st_mtime_ns != previous:
                     self.port = int(self.port_file.read_text())

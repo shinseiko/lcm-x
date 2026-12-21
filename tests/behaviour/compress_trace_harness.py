@@ -97,6 +97,8 @@ SCENARIOS = (
              overrides=(("ignore_message_patterns", ["IGNORE THIS ROW"]),)),
     Scenario("stop-overflow-no-leaf", turns=1, current_tokens=250000,
              overrides=(("max_assembly_tokens", 2000), ("fresh_tail_pressure_yield_enabled", False))),
+    Scenario("stop-overflow-no-leaf-trim", turns=1, current_tokens=660,
+             overrides=(("max_assembly_tokens", 500), ("fresh_tail_pressure_yield_enabled", False))),
     Scenario("stop-scaffold-equal", shape="ignored-no-system", setup="stored",
              overrides=(("ignore_message_patterns", ["IGNORE THIS ROW"]), ("leaf_chunk_tokens", 20000))),
     Scenario("stop-resumed-anchor", setup="resume-anchor", mode="open-circuit"),
@@ -184,6 +186,8 @@ SCENARIOS = (
     Scenario("forced-overflow", current_tokens=250000,
              overrides=(("max_assembly_tokens", 2000),)),
     Scenario("hidden-owned-backlog", shape="hidden"),
+    Scenario("cover-note-hidden-backlog", shape="hidden", turns=16,
+             overrides=(("cover_notes_enabled", True),)),
     Scenario("route-unavailable", mode="open-circuit"),
     Scenario("route-unavailable-full-tail", mode="open-circuit", turns=1),
     Scenario("route-unavailable-adopt-commit", mode="open-after-first", retry=True),
@@ -423,6 +427,7 @@ OBSERVED_ATTRIBUTES = (
     "_compress_owner_depth",
     "_compress_run",
     "_compression_attempt_generation",
+    "_compression_boundary_ingest_pending",
     "_compression_cancelled_check_owner",
     "_compression_telemetry_seed",
     "_compression_working_attempt_generation",
@@ -505,12 +510,15 @@ OBSERVED_ATTRIBUTES = (
     "_overflow_recovery_assembly_cap",
     "_pending_context_anchor_messages",
     "_pending_emission_candidates",
+    "_pending_host_session_id",
     "_prepare_retained_user_anchor",
     "_pressure_yield_invocation_verdict",
     "_pressure_yield_tail_token_limit",
     "_primary_summary_route",
     "_rebind_after_unadopted_compaction_commit",
     "_record_successful_compaction_telemetry",
+    "_recovery_floor_shortfall",
+    "_recovery_streak",
     "_refresh_raw_backlog_debt",
     "_remember_generated_ignored_dependent_reply",
     "_replay_occurrences",
@@ -536,11 +544,14 @@ OBSERVED_ATTRIBUTES = (
     "_store_complete_escaped",
     "_store_complete_excluded",
     "_store_complete_hole",
+    "_store_complete_larger",
+    "_store_complete_larger_stamp_charge",
     "_store_complete_order",
     "_store_complete_substitutes",
     "_stored_publication_filter_exclusions",
     "_stub_first_exit",
     "_stub_first_exit_now",
+    "_stuck_window_reset_enabled",
     "_summarize_leaf_chunk_with_rescue",
     "_summary_frontier_tokens",
     "_summary_route_available",
@@ -604,11 +615,16 @@ class Canonical:
         if dataclasses.is_dataclass(value) and not isinstance(value, type):
             return {f.name: self.value(getattr(value, f.name), f"{path}.{f.name}")
                     for f in dataclasses.fields(value)}
-        if isinstance(value, (escalation.ForegroundBudget, escalation.ForegroundEstimates)):
+        if isinstance(value, escalation.ForegroundEstimates):
+            # #3081: the larger-leaf pace has its own regressions. Keep the legacy budget counters in the trace.
+            return self.value({k: v for k, v in vars(value).items() if k != "leaf_seconds_per_token"}, path)
+        if isinstance(value, escalation.ForegroundBudget):
             return self.value(vars(value), path)
         if isinstance(value, dict):
             # These keys are Python object identities, not durable store IDs.
-            identity_keys = path.endswith(("store_ids_by_message_id", "_compress_occurrences", "_no_progress_public_rows"))
+            identity_keys = path.endswith(("store_ids_by_message_id", "_compress_occurrences", "_no_progress_public_rows",
+                                           "_store_complete_substitutes")) or (
+                path.endswith("_store_complete_order") and value != {"absent": True})
             return {(f"<message-{i}>" if identity_keys else str(k)): self.value(v, f"{path}.{k}")
                     for i, (k, v) in enumerate(value.items(), 1)}
         if isinstance(value, (list, tuple)):
@@ -877,13 +893,19 @@ def prepared_state(engine: Any, canonical: Canonical) -> Any:
 def state(engine: Any, canonical: Canonical) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for name in OBSERVED_ATTRIBUTES:
-        if name in THREAD_LOCAL_ATTRIBUTES:
-            continue
         if name == "_store_complete_substitutes" and not config.host_uid_recognition_enabled():
             continue  # Only UID-recognition passes can populate this scratch map.
+        if name in THREAD_LOCAL_ATTRIBUTES:
+            continue
+        if name in {"_recovery_floor_shortfall", "_recovery_streak"} and not getattr(engine, name, None):
+            continue
+        if name in {"_store_complete_larger", "_store_complete_larger_stamp_charge"}:
+            continue  # #3081: scratch of one choice. The larger leaf has its own regressions.
         value = observed_attribute(engine, name)
-        if name in {"_session_owner_backoff", "_session_owner_warning_keys"} and not value:
-            continue  # No competing-window state before an ownership refusal.
+        if name == "_stuck_window_reset_enabled" and value is True:
+            continue  # The trace records changes from the default switch position.
+        if name in {"_pending_host_session_id", "_session_owner_backoff", "_session_owner_warning_keys"} and not value:
+            continue
         if name == REFUSED_INPUT and value is None:
             continue
         if name == "_store":
@@ -984,8 +1006,9 @@ def leaf_selection_probe(engine: Any, case: Scenario, provider: Any, events: Tra
     if case.setup == "prepared-split":
         assert "host_unit_split" in rejections
     if case.setup == "prepared-input-price-change":
-        assert counts["split_input"] == counts["rerun"] == 1
-        assert not pending_rerun and rejections == ["host_unit_split"]
+        assert counts["matched"] == counts["matched_input"] > 0
+        assert counts["split_input"] == counts["rerun"] == 0
+        assert not pending_rerun and not rejections
     events.append("selection probes " + encoded(counts) + " rejections=" + encoded(rejections))
 
 
@@ -1035,8 +1058,8 @@ def observe(case: Scenario, root: Path) -> Trace:
                     while frame is not None:
                         names.add(frame.f_code.co_name)
                         frame = frame.f_back
-                    # The host reprices one image after matching. Real input
-                    # budgeting then cuts the prepared unit and reruns the pass.
+                    # The host reprices one image after matching. The prepared
+                    # recheck still accepts the same covered rows.
                     if (not changed and "_store_complete_input" in names and "_compress_impl" in names
                             and "_match_prepared_leaf" not in names):
                         changed = True
@@ -1556,7 +1579,13 @@ def observe(case: Scenario, root: Path) -> Trace:
                                 events.append("refused-input snapshot restored including the ignored row")
                             if case.name == "stop-overflow-no-leaf":
                                 assert engine._foreground_budget.leaves == 0 and provider.calls == 0
+                                # #3072: the bounded overhead leaves room for the whole prompt.
+                                assert returned == view and engine._last_compression_status == "noop"
+                                assert not engine._last_overflow_recovery_failed
+                            if case.name == "stop-overflow-no-leaf-trim":
+                                assert engine._foreground_budget.leaves == 0 and provider.calls == 0
                                 assert engine._last_compression_status == "overflow_recovery"
+                                assert returned == view[:2] and not engine._last_overflow_recovery_failed
                             if case.name == "stop-scaffold-equal":
                                 expected = [row for row in view if "IGNORE THIS ROW" not in row["content"]]
                                 assert returned == expected and engine._last_compression_status == "noop"
@@ -1648,7 +1677,7 @@ def observe(case: Scenario, root: Path) -> Trace:
                             view = returned
                     final = state(engine, canonical)
                     for name, value in final.items():
-                        if value != initial[name]:
+                        if value != initial.get(name):
                             events.append(f"attr {name}={compact(value)}")
                     events.append(f"attrs count={len(final)} sha256={hashlib.sha256(encoded(final).encode()).hexdigest()}")
                     for name, reason in sorted(canonical.excluded.items()):

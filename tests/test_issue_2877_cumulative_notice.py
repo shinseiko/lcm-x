@@ -35,11 +35,7 @@ from hermes_lcm.survival_fit import (
     _NOTICE_MAX_RANGES, _NOTICE_MAX_TOKENS, _OUT_OF_VIEW_SQL, OutOfViewRead, read_out_of_view, survival_fit_notice)
 from hermes_lcm.tokens import count_tokens
 from hermes_lcm.tools import lcm_expand, lcm_load_session
-try:  # v0.30.1 line: main's catch-up grid runner (71b86ae60) is not on this line; part (a) and the grid
-    from tests.behaviour.catchup_grid_runner import loss_check  # oracle checks in (d) skip without it
-except ImportError:
-    loss_check = None
-NO_GRID = pytest.mark.skipif(loss_check is None, reason="the catch-up grid runner is not on this line")
+from tests.behaviour.catchup_grid_runner import loss_check
 
 TREE = Path(__file__).resolve().parents[1]
 RUNNER = TREE / "tests" / "behaviour" / "catchup_grid_runner.py"
@@ -48,6 +44,8 @@ CELL = {"group": "S", "id": "s-600k-l40-prefix", "passes": 60, "raw_tokens": 150
         "growth_tokens": 26_000, "turn_gap": 60, "finalize": 32, "chunk": 24_000, "summary_tokens": 1_500,
         "window": 600_000, "pre": 37, "estimate": 44, "call": 40, "delta": 0, "prefix": "1-2x"}
 TODAY = "survival_fit.survival_fit_notice = lambda *args, **kwargs: None  # today's single-range notice\n"
+# one summary of the usual size per pass: with larger ones (#3081) this cell loses no row, also without the notice
+USUAL = "engine.LCMEngine._larger_hidden_leaf_tokens = lambda self, budget: 0\n"
 # the parsers also read the reviewed head's form (one limit for all ranges), so a cell fails there on its own claim
 NOTICE = re.compile(r"^\[LCM survival fit: (\d+) earlier messages \(store ids (\d+)\.\.(\d+)\) are stored verbatim but not "
                     r"in live context; read with lcm_load_session(?: limit=(\d+))?, next_cursor, and "
@@ -100,11 +98,10 @@ def _walk(tmp_path: Path, name: str, patch: str = "", *, cell: dict | None = Non
     return json.loads(out.read_text())["records"]
 
 
-@NO_GRID
 def test_a_two_fits_in_a_row_leave_no_row_without_a_pointer(tmp_path):
-    today, n1 = _walk(tmp_path, "today", TODAY), _walk(tmp_path, "n1")
+    today, n1 = _walk(tmp_path, "today", TODAY + USUAL), _walk(tmp_path, "n1", USUAL)
     lost = {r["pass"]: r["loss"]["missing_count"] for r in today if r["loss"] and r["loss"]["missing_count"]}
-    assert sum(lost.values()) == 37, lost  # the premise: today's notice names only the newest fit's range
+    assert sum(lost.values()) == 91, lost  # the premise: today's notice names only the newest fit's range
     fits = [r["pass"] for r in n1 if r["loss"] and r["loss"]["survival_fit_notice"]]
     assert any(b == a + 1 for a, b in zip(fits, fits[1:])), fits  # fits in consecutive passes
     for t, r in zip(today, n1):
@@ -118,7 +115,6 @@ def test_a_two_fits_in_a_row_leave_no_row_without_a_pointer(tmp_path):
         assert loss["behind_notice_count"] <= base["missing_count"] + base["behind_notice_count"], r["pass"]
 
 
-@NO_GRID  # port onto the release line: the grid runner is main-only, as for the other part (a) cells
 def test_a_depth_catchup_walk_leaves_no_row_without_a_pointer(tmp_path):
     """With the 0.4 depth target, catch-up runs past 120 s and the walk needs no survival fits.
 
@@ -367,17 +363,16 @@ def test_d_copies_both_directions_and_nothing_carries_over(engine):
     # row 5's copy is under the shown node and row 7's copy (9) is in the list: neither is named
     assert [(a, b) for a, b, _ in _calls(notice)] == [(6, 6), (8, 8)], notice
     result = _returned(engine, notice, [_summary_row(engine, node), *messages])
-    check = loss_check(engine, result, result, did_work=True) if loss_check else None
+    check = loss_check(engine, result, result, did_work=True)
     # The grid oracle counts a copy in the list as a multiset: "c words" is stored twice (7, 9) and returned once, so
     # it flags the later stored copy, 9, which is in the list itself. The copies rule counts the returned copy as
     # covering row 7; nothing else is flagged.
-    assert check is None or (check["heads"] == 1 and {m["store_id"] for m in check["missing"]} == {9}), check
+    assert check["heads"] == 1 and {m["store_id"] for m in check["missing"]} == {9}, check["missing"]
     # the node's summary is not in this list: row 1 and its copy, row 5, have no copy in view, so both are named
     notice = survival_fit_notice(engine, messages, set(), store_ids=ids)
     assert [(a, b) for a, b, _ in _calls(notice)] == [(1, 2), (5, 6), (8, 8)], notice
-    if loss_check is not None:
-        check = loss_check(engine, _returned(engine, notice, messages), _returned(engine, notice, messages), did_work=True)
-        assert {m["store_id"] for m in check["missing"]} == {9}, check["missing"]
+    check = loss_check(engine, _returned(engine, notice, messages), _returned(engine, notice, messages), did_work=True)
+    assert {m["store_id"] for m in check["missing"]} == {9}, check["missing"]
     # a row back in view is not named
     messages, ids = _listed(rows, set(range(1, 11)))
     assert survival_fit_notice(engine, messages, set(), store_ids=ids) is None

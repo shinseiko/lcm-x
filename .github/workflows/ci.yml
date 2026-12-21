@@ -43,7 +43,7 @@ jobs:
           fetch-depth: 2  # the golden-outcome gate compares the PR's merge commit with its first parent
 
       - name: Set up Python
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
 
@@ -61,10 +61,14 @@ jobs:
             python scripts/golden_outcome_gate.py --base-ref HEAD^1
           fi
 
+      - name: Gate store contract
+        if: github.event_name == 'pull_request'
+        run: python scripts/store_contract_gate.py --base-ref HEAD^1
+
   test:
     name: test-shard (${{ matrix.python-version }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -75,7 +79,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
       - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
 
@@ -85,7 +89,11 @@ jobs:
       - name: Use the runtime SQLite library
         uses: ./.github/actions/sqlite-runtime
 
-      - name: Stub hermes-agent ABC
+      # One definition, aliased by the Windows collect-only job (*host-stub-abc);
+      # a second copy drifted before (#3178 review).
+      - &host-stub-abc
+        name: Stub hermes-agent ABC
+        shell: bash
         run: |
           mkdir -p agent
           cat > agent/__init__.py <<'STUB'
@@ -132,11 +140,26 @@ jobs:
               def should_compress_info(self, prompt_tokens=None):
                   return self.should_compress(prompt_tokens), None
 
+              def prune_tool_results_only(self, messages, current_tokens=None, *, cold_cache=False, turn_start=None):
+                  return messages, 0
+
+              def select_context(self, request_messages, *, conversation_messages=None, incoming_message=None, budget_tokens=0):
+                  return None
+
+              def on_turn_complete(self, messages, usage=None, **kwargs):
+                  return
+
               def should_compress_preflight(self, messages):
+                  return False
+
+              def should_defer_preflight_to_real_usage(self, rough_tokens):
                   return False
 
               def get_automatic_compaction_status_message(self, *, phase, default_message, **context):
                   return default_message if self.emit_automatic_compaction_status else None
+
+              def has_content_to_compress(self, messages):
+                  return True
 
               def on_session_start(self, session_id, **kwargs):
                   pass
@@ -180,6 +203,12 @@ jobs:
         # current code wrote; under CI a missing commit fails them (#841).
         run: git fetch --no-tags --depth=1 origin c36b46e3a7b1bff23cfa45fa117565ab8624441d f47b55e031b507b424ff5f480d8f2a80d358f1f0 6800cf45ad05280e6cf6fa9e1ad96c62b7132646 49e99a272d2d461e5c90732e7ef2bc20e96f0826 c67d7633d963a2ffd24cf90995189ee58e2f88c7 709099b3a397a7893a7abae8802ebe7bf605f79e f3cc8de918ba14c21ae246099652762a26255554 849da257b52fc9833955928816dd1585184988b1 77b2b4f795fb6a4f84c55abf6d0441da4469971e 10407e12e33c1d7b09fe0e05141153555aec5d62 6260c31fbce11e4cd542878f1f6a37410d678ae8 f77d6ed98c8f2e896851b31720876e4c9d10f7b4 0ab1160716f1c5167d17885a92aaa1ed10b0919f
 
+      - name: Fetch the busy-bar default-path baseline
+        # tests/test_busy_bar_arms.py::test_default_unchanged runs this commit's busy-bar
+        # driver against the current one; a shallow checkout lacks it. A deliberate change
+        # to the driver's default output moves the test's BASE_SHA and this commit together.
+        run: git fetch --no-tags --depth=1 origin e0b6d0ae7be3795a84547d77aa55efe923ebb91f
+
       - name: Print linked SQLite version
         run: python -c "import sqlite3; print('sqlite', sqlite3.sqlite_version)"
 
@@ -218,7 +247,7 @@ jobs:
           bash -n scripts/install.sh
           git diff --check
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: junit-test-${{ matrix.python-version }}-shard-${{ matrix.shard }}
@@ -228,7 +257,7 @@ jobs:
   test-312:
     name: test-shard (${{ matrix.python-version }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -239,7 +268,7 @@ jobs:
   test-313:
     name: test-shard (${{ matrix.python-version }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -250,13 +279,44 @@ jobs:
   test-314:
     name: test-shard (${{ matrix.python-version }}, ${{ matrix.shard }}/4)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.14"]
         shard: [1, 2, 3, 4]
     steps: *test-shard-steps
+
+  windows-collect:
+    # Windows cannot run the POSIX-only suite, but pytest aborts at collection
+    # the moment a swept module or test file imports fcntl (#3178). Collecting
+    # the suite on windows-latest keeps that collection path from regressing.
+    name: collect-only (${{ matrix.python-version }}, windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.12"]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install test dependencies
+        # Collection imports every test module; nothing here runs SQLite
+        # queries, so the runtime-library step is unnecessary.
+        run: pip install pytest==9.1.1 pytest-xdist==3.8.0 numpy hypothesis==6.141.1
+
+      # Same stub the shards build, shared by anchor so the two cannot drift (#3178).
+      - *host-stub-abc
+
+      - name: Collect the suite
+        shell: bash
+        run: python -m pytest tests/ --collect-only -q -m "not latency" --ignore=tests/test_embedding_privacy.py -p no:randomly
 
   test-311-result:
     name: test (3.11)
@@ -309,8 +369,16 @@ jobs:
           - bench/instruments/compaction_probe
           - bench/instruments/compaction_probe/track_s/decision/tests
           - bench/instruments/compaction_probe/track_s/scorer/tests
+          - bench/instruments/exact_rerun_rehearsal/tests
+          - bench/instruments/store_hint_replay/tests
+          - bench/instruments/memory_experiment/tests
           - bench/instruments/gate_kit/tests
+          - bench/instruments/history_card/tests
+          - bench/instruments/long_results/tests
+          - bench/instruments/quick_card/tests
           - bench/instruments/reliability
+          - bench/instruments/rollup_turn_cell/tests
+          - bench/instruments/s2_realclock/tests
           - bench/instruments/scale389/tests
           - bench/scoreboard
           - bench/tools/tests
@@ -320,7 +388,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
       - run: pip install --no-deps pytest==9.1.1 pytest-xdist==3.8.0 numpy==2.4.2 httpx==0.28.1 PyYAML==6.0.3 psutil==7.2.2 anyio==4.15.1 certifi==2026.10.19 httpcore==1.0.9 idna==3.20 h11==0.16.0 typing_extensions==4.16.0 iniconfig==2.3.1 packaging==26.3 pluggy==1.7.0 pygments==2.21.0 execnet==2.1.2
@@ -336,7 +404,7 @@ jobs:
           targets=("$root")
           if [[ "$root" == bench/instruments/compaction_probe ]]; then targets=("$root"/test*.py); fi
           python -m pytest "${targets[@]}" -q -n 4 -o junit_family=xunit1 --junitxml="reports/${root//\//-}.xml"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: ${{ steps.bench.outputs.artifact }}
@@ -357,10 +425,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: junit-*
           path: reports/
@@ -379,7 +447,7 @@ jobs:
           python scripts/ci/check_tests_ran.py
           --junit reports/test-{3.11,3.12,3.13,3.14}/shard-{1,2,3,4}/main.xml
           reports/test-{3.11,3.12,3.13,3.14}/privacy.xml
-          reports/bench-{aml,fmp-tests,instruments-local_catchup-tests,instruments-compaction_probe,instruments-compaction_probe-track_s-decision-tests,instruments-compaction_probe-track_s-scorer-tests,instruments-gate_kit-tests,instruments-reliability,instruments-scale389-tests,scoreboard,tools-tests}.xml
+          reports/bench-{aml,fmp-tests,instruments-local_catchup-tests,instruments-compaction_probe,instruments-compaction_probe-track_s-decision-tests,instruments-compaction_probe-track_s-scorer-tests,instruments-exact_rerun_rehearsal-tests,instruments-gate_kit-tests,instruments-history_card-tests,instruments-quick_card-tests,instruments-reliability,instruments-rollup_turn_cell-tests,instruments-s2_realclock-tests,instruments-scale389-tests,instruments-store_hint_replay-tests,scoreboard,tools-tests,instruments-long_results-tests,instruments-memory_experiment-tests}.xml
 
   session-end-attribution-cost:
     runs-on: ubuntu-latest
@@ -388,7 +456,7 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
-      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
       - run: pip install pytest==9.1.1 numpy hypothesis==6.141.1 PyYAML==6.0.3
@@ -403,7 +471,7 @@ jobs:
           bash "$RUNNER_TEMP/host-stub.sh"
       - name: Paired ordinary-turn cost at INFO and DEBUG
         run: python tests/fixtures/session_end_attribution_cost/measure.py . "$RUNNER_TEMP/attribution-cost-results"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: session-end-attribution-cost

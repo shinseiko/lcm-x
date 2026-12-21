@@ -37,6 +37,7 @@ STRING = (D, *VALUES[1:])
 CONFIG_ROWS = (
     ('recall_delivery_unit', 'LCM_RECALL_DELIVERY_UNIT', 'str', 'hits'),
     ('recall_delivery_order', 'LCM_RECALL_DELIVERY_ORDER', 'str', 'score'),
+    ('recall_hide_copies', 'LCM_RECALL_HIDE_COPIES', 'str', 'off'),
     # config._parse_bool_env -> LCMConfig.from_env (construction time).
     ('fresh_tail_pressure_yield_enabled', 'LCM_FRESH_TAIL_PRESSURE_YIELD_ENABLED', 'bool', True),
     ('dynamic_leaf_chunk_enabled', 'LCM_DYNAMIC_LEAF_CHUNK_ENABLED', 'bool', False),
@@ -56,17 +57,26 @@ CONFIG_ROWS = (
     ('large_output_active_replay_stubbing_enabled', 'LCM_LARGE_OUTPUT_ACTIVE_REPLAY_STUBBING_ENABLED', 'bool', True),
     ('large_output_transcript_gc_enabled', 'LCM_LARGE_OUTPUT_TRANSCRIPT_GC_ENABLED', 'bool', False),
     ('stub_first_exit_target_ratio', 'LCM_STUB_FIRST_EXIT_TARGET_RATIO', 'float', 0.0),
+    ('embedding_request_fill', 'LCM_EMBEDDING_REQUEST_FILL', 'float', 0.0),
+    ('embedding_auto_catchup_enabled', 'LCM_EMBEDDING_AUTO_CATCHUP_ENABLED', 'bool', True),
     ('depth_target_ratio', 'LCM_DEPTH_TARGET_RATIO', 'float', 0.0),
     ('summary_prefix_target_ratio', 'LCM_SUMMARY_PREFIX_TARGET_RATIO', 'float', 0.0),
     ('native_recovery', 'LCM_NATIVE_RECOVERY', 'bool', False),
     ('survival_fit', 'LCM_SURVIVAL_FIT', 'bool', True),
     ('embeddings_enabled', 'LCM_EMBEDDINGS_ENABLED', 'bool', True),
+    ('allow_shared_database', 'LCM_ALLOW_SHARED_DATABASE', 'bool', False),
     ('rerank_enabled', 'LCM_RERANK_ENABLED', 'bool', False),
     ('recall_reference_strict', 'LCM_RECALL_REFERENCE_STRICT', 'bool', True),
     ('recall_adjacent_reply', 'LCM_RECALL_ADJACENT_REPLY', 'bool', False),
     ('recall_snippet_window_hits', 'LCM_RECALL_SNIPPET_WINDOW_HITS', 'int', 0),
     ('recall_extra_entries', 'LCM_RECALL_EXTRA_ENTRIES', 'int', 0),
+    ('recall_later_statements', 'LCM_RECALL_LATER_STATEMENTS', 'int', 0),
+    ('recall_recency_floor', 'LCM_RECALL_RECENCY_FLOOR', 'float', 0.5),
+    ('recall_grep_stemmed', 'LCM_RECALL_GREP_STEMMED', 'bool', False),
     ('recall_fts_anchor', 'LCM_RECALL_FTS_ANCHOR', 'bool', True),
+    ('recall_min_sessions', 'LCM_RECALL_MIN_SESSIONS', 'int', 0),
+    ('recall_session_hints', 'LCM_RECALL_SESSION_HINTS', 'bool', False),
+    ('recall_guidance', 'LCM_RECALL_GUIDANCE', 'str', 'v1'),
     ('recall_summary_event_time', 'LCM_RECALL_SUMMARY_EVENT_TIME', 'bool', False),
     ('proactive_recall_enabled', 'LCM_PROACTIVE_RECALL_ENABLED', 'bool', False),
     ('preanswer_evidence_enabled', 'LCM_PREANSWER_EVIDENCE_ENABLED', 'bool', False),
@@ -76,6 +86,17 @@ CONFIG_ROWS = (
     ('empty_lifecycle_gc_enabled', 'LCM_EMPTY_LIFECYCLE_GC_ENABLED', 'bool', True),
     ('temporal_rollups_enabled', 'LCM_TEMPORAL_ROLLUPS_ENABLED', 'bool', True),
     ('background_leaf_prep_enabled', 'LCM_BACKGROUND_LEAF_PREP_ENABLED', 'bool', False),
+    ('event_time_dates', 'LCM_EVENT_TIME_DATES', 'bool', True),
+    ('background_merge_prep_enabled', 'LCM_BACKGROUND_MERGE_PREP_ENABLED', 'bool', False),
+    ('summary_input_stamps', 'LCM_SUMMARY_INPUT_STAMPS', 'bool', False),
+    ('summary_coverage_line', 'LCM_SUMMARY_COVERAGE_LINE', 'bool', False),
+    ('summary_coverage_line_legacy', 'LCM_SUMMARY_COVERAGE_LINE_LEGACY', 'bool', False),
+    ('recall_exact_rerun_enabled', 'LCM_RECALL_EXACT_RERUN_ENABLED', 'bool', False),
+    ('rollup_paged_read_enabled', 'LCM_ROLLUP_PAGED_READ_ENABLED', 'bool', True),
+    ('rollup_from_first_level', 'LCM_ROLLUP_FROM_FIRST_LEVEL', 'bool', False),
+    ('local_days', 'LCM_LOCAL_DAYS', 'bool', False),
+    ('cover_notes_enabled', 'LCM_COVER_NOTES_ENABLED', 'bool', False),
+    ('summary_citation_dates', 'LCM_SUMMARY_CITATION_DATES', 'bool', False),
     # config._parse_float_env -> LCMConfig.from_env (construction time).
     ('critical_budget_pressure_ratio', 'LCM_CRITICAL_BUDGET_PRESSURE_RATIO', 'float', 0.0),
     ('foreground_soft_seconds', 'LCM_FOREGROUND_SOFT_SECONDS', 'float', 60.0),
@@ -133,6 +154,8 @@ CONFIG_ROWS = (
     ('rollup_daily_max_tokens', 'LCM_ROLLUP_DAILY_MAX_TOKENS', 'int', 15000),
     ('rollup_aggregate_max_tokens', 'LCM_ROLLUP_AGGREGATE_MAX_TOKENS', 'int', 20000),
     ('rollup_builds_per_pass', 'LCM_ROLLUP_BUILDS_PER_PASS', 'int', 2),
+    ('rollup_builds_per_turn', 'LCM_ROLLUP_BUILDS_PER_TURN', 'int', 0),
+    ('rollup_lookback_days', 'LCM_ROLLUP_LOOKBACK_DAYS', 'int', 90),
     ('rollup_maintenance_budget_ms', 'LCM_ROLLUP_MAINTENANCE_BUDGET_MS', 'int', 5000),
     ('background_leaf_prep_max_calls', 'LCM_BACKGROUND_LEAF_PREP_MAX_CALLS', 'int', 8),
     # config._parse_int_env_with_source -> LCMConfig.from_env (construction time).
@@ -144,6 +167,7 @@ CONFIG_ROWS = (
     ('summary_prompt_version', 'LCM_SUMMARY_PROMPT_VERSION', 'int', 1),
     ('summary_spend_max_calls', 'LCM_SUMMARY_SPEND_MAX_CALLS', 'int', 24),
     ('summary_timeout_ms', 'LCM_SUMMARY_TIMEOUT_MS', 'int', 120000),
+    ('retention_archive_days', 'LCM_RETENTION_ARCHIVE_DAYS', 'int', 30),
     # config._parse_str_env -> LCMConfig.from_env (construction time).
     ('custom_instructions', 'LCM_CUSTOM_INSTRUCTIONS', 'str', ''),
     ('extraction_model', 'LCM_EXTRACTION_MODEL', 'str', ''),
@@ -151,6 +175,10 @@ CONFIG_ROWS = (
     ('assertion_extraction_model', 'LCM_ASSERTION_EXTRACTION_MODEL', 'str', ''),
     ('large_output_externalization_path', 'LCM_LARGE_OUTPUT_EXTERNALIZATION_PATH', 'str', ''),
     ('summary_model', 'LCM_SUMMARY_MODEL', 'str', ''),
+    ('summary_time_zone', 'LCM_SUMMARY_TIME_ZONE', 'str', 'UTC'),
+    ('summary_sender_platforms', 'LCM_SUMMARY_SENDER_PLATFORMS', 'str',
+     'telegram,discord,whatsapp,whatsapp_cloud,slack,signal,mattermost,matrix,sms,dingtalk,feishu,'
+     'wecom,weixin,bluebubbles,qqbot,yuanbao,desktop,local'),
     ('expansion_model', 'LCM_EXPANSION_MODEL', 'str', ''),
     ('database_path', 'LCM_DATABASE_PATH', 'str', ''),
     ('rerank_model', 'LCM_RERANK_MODEL', 'str', 'rerank-2.5-lite'),
@@ -163,7 +191,7 @@ CONFIG_ROWS = (
     ('embedding_query_prefix', 'LCM_EMBEDDING_QUERY_PREFIX', 'str', ''),
     ('embedding_document_prefix', 'LCM_EMBEDDING_DOCUMENT_PREFIX', 'str', ''),
     ('embedding_content_policy', 'LCM_EMBED_CONTENT_POLICY', 'str', 'conversational'),
-    ('ollama_base_url', 'LCM_OLLAMA_BASE_URL', 'str', 'http://localhost:11434'),
+    ('ollama_base_url', 'LCM_OLLAMA_BASE_URL', 'str', 'http://127.0.0.1:11434'),
     ('embedding_base_url', 'LCM_EMBEDDING_BASE_URL', 'str', ''),
     ('embedding_api_key_env', 'LCM_EMBEDDING_API_KEY_ENV', 'str', 'LCM_EMBEDDING_API_KEY'),
 )
@@ -183,17 +211,25 @@ EXTRA_CONFIG_ROWS = (
 
 # from_env has validation after the primitive reader for these fields.
 SPECIAL = {
+    "embedding_request_fill": (D, D, D, D, 1.0, 0.0, D, D, D, D, D, D, D, D, 0.5, D),
+    "recall_min_sessions": (D, D, D, D, 1, 0, D, D, D, D, D, D, D, 0, D, 10),
     "recall_snippet_window_hits": (D, D, D, D, 1, 0, D, D, D, D, D, D, D, D, D, 25),
     "recall_extra_entries": (D, D, D, D, 1, 0, D, D, D, D, D, D, D, D, D, 25),
+    "recall_later_statements": (D, D, D, D, 1, 0, D, D, D, D, D, D, D, D, D, 5),
+    "recall_recency_floor": (D, D, D, D, 1.0, 0.0, D, D, D, D, D, D, D, D, 0.5, D),
     "embeddings_enabled": FLAG,  # R3: unset local ON; invalid/blank stays OFF.
     "embedding_provider": (D, D, *VALUES[2:]),  # R4: blank provider follows unset local default.
     "recall_delivery_unit": ("hits",) * 16,
     "recall_delivery_order": ("score",) * 16,
+    "recall_hide_copies": ("off",) * 16,
+    "recall_guidance": ("v1",) * 16,
     "fresh_tail_max_tokens": (D, D, D, D, 1, 0, D, D, D, D, D, D, D, 0, D, HUGE),
     "leaf_target_ratio": (D, D, D, D, 1.0, D, D, D, D, D, D, D, D, D, 0.5, D),
     "leaf_target_min_tokens": (D, D, D, D, 1, D, D, D, D, D, D, D, D, D, D, D),
     "leaf_target_max_tokens": (D, D, D, D, D, D, D, D, D, D, D, D, D, D, D, HUGE),
     "summary_prompt_version": (1,) * 16,
+    "summary_sender_platforms": (D, D, D, D, D, D, D, D, D, D, D, D, "garbage", D, D, D),
+    "summary_time_zone": (D,) * 16,  # Every nonempty string in this grid is an unknown zone.
     "stub_first_exit_target_ratio": (D, D, D, D, 1.0, 0.0, D, D, D, D, D, D, D, D, 0.5, D),
     "depth_target_ratio": (D, D, D, D, D, 0.0, D, D, D, D, D, D, D, D, 0.5, D),
     "summary_prefix_target_ratio": (D, D, D, D, D, 0.0, D, D, D, D, D, D, D, D, 0.5, D),
@@ -242,6 +278,64 @@ def isolated_environment(monkeypatch):
     monkeypatch.setattr(config, "_host_message_uid_mode_warned", False)
     monkeypatch.setattr(config, "_ingest_ledger_mode_warned", False)
     monkeypatch.setattr(config, "_sqlite_mmap_size_warned", False)
+
+
+@pytest.mark.parametrize("env", [False, True])
+def test_recall_guidance_and_hints_yaml(monkeypatch, tmp_path, env):
+    monkeypatch.setenv("HERMES_HOME", str(tmp_path))
+    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {
+        "lcm": {"recall_guidance": "v2", "recall_session_hints": True}})
+    if env:
+        monkeypatch.setenv("LCM_RECALL_GUIDANCE", "v1")
+        monkeypatch.setenv("LCM_RECALL_SESSION_HINTS", "false")
+    cfg = config.LCMConfig.from_env()
+    assert cfg.recall_guidance == ("v1" if env else "v2")
+    assert cfg.recall_session_hints is (not env)
+    assert not {"recall_guidance", "recall_session_hints"} & set(cfg.ignored_config_yaml_lcm_keys)
+    for name in ("recall_guidance", "recall_session_hints"):
+        assert cfg.config_sources[name] == (f"env:LCM_{name.upper()}" if env else f"config_yaml:lcm.{name}")
+
+
+@pytest.mark.parametrize("guidance,hints", [(2, "true"), ("unknown", 1), (None, None)])
+def test_invalid_recall_guidance_and_hints_yaml(monkeypatch, guidance, hints):
+    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {
+        "lcm": {"recall_guidance": guidance, "recall_session_hints": hints}})
+    cfg = config.LCMConfig.from_env()
+    assert cfg.recall_guidance == "v1" and cfg.recall_session_hints is False
+    for name in ("recall_guidance", "recall_session_hints"):
+        assert any(f"invalid config.yaml lcm.{name}" in w for w in cfg.config_source_warnings)
+        assert cfg.config_sources[name] == "default"
+        assert name not in cfg.ignored_config_yaml_lcm_keys
+
+
+@pytest.mark.parametrize("raw", ["V2", " v2 "])
+@pytest.mark.parametrize("yaml", [False, True])
+def test_recall_guidance_normalizes_case_and_spaces(monkeypatch, raw, yaml):
+    if yaml:
+        monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {"lcm": {"recall_guidance": raw}})
+    else:
+        monkeypatch.setenv("LCM_RECALL_GUIDANCE", raw)
+    assert config.LCMConfig.from_env().recall_guidance == "v2"
+
+
+@pytest.mark.parametrize("name,yaml_value,default", [
+    ("recall_guidance", "v2", "v1"), ("recall_session_hints", True, False),
+])
+@pytest.mark.parametrize("raw", ["", " \t", "invalid"])
+@pytest.mark.parametrize("yaml", [False, True])
+def test_recall_guidance_and_hints_empty_invalid_env(monkeypatch, name, yaml_value, default, raw, yaml):
+    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {
+        "lcm": {name: yaml_value} if yaml else {}})
+    key = "LCM_" + name.upper()
+    monkeypatch.setenv(key, raw)
+    cfg = config.LCMConfig.from_env()
+    invalid = bool(raw.strip())
+    assert getattr(cfg, name) == (yaml_value if yaml and not invalid else default)
+    assert cfg.config_sources.get(name, "default") == (f"config_yaml:lcm.{name}" if yaml and not invalid else "default")
+    warnings = [w for w in cfg.config_source_warnings if key in w]
+    assert bool(warnings) is invalid
+    if invalid:
+        assert "invalid env " + key in warnings[0]
 
 
 @pytest.fixture(scope="module")
@@ -435,6 +529,7 @@ def test_key_inventory_is_complete():
     ("LCM_SUMMARY_TIMEOUT_MS", "0", "summary_timeout_ms", 0, True),
     ("LCM_MAX_ASSEMBLY_TOKENS", "garbage", "max_assembly_tokens", 0, True),
     ("LCM_EMBEDDING_PROVIDER", "garbage", "embedding_provider", "garbage", True),
+    ("LCM_EMBEDDING_REQUEST_FILL", "1.1", "embedding_request_fill", 0.0, True),
     ("LCM_PREANSWER_EVIDENCE_MODE", "garbage", "preanswer_evidence_mode", "garbage", True),
     ("LCM_EMBEDDING_STORAGE_DTYPE", "garbage", "embedding_storage_dtype", "garbage", True),
 ))
@@ -447,3 +542,56 @@ def test_config_warning_presence(monkeypatch, caplog, key, raw, field, expected,
         assert key in current.config_source_warnings[0]
     else:
         assert not caplog.records
+
+
+@pytest.mark.parametrize(("raw", "expected"), [
+    ("  Telegram, DISCORD ,, local ", "telegram,discord,local"),
+    (" * ", "*"),
+    (" Kanban, *, Telegram ", "*"),
+    (" , , ", None),
+    ("", None),
+])
+def test_summary_sender_platform_list(monkeypatch, raw, expected):
+    monkeypatch.setenv("LCM_SUMMARY_SENDER_PLATFORMS", raw)
+    loaded = config.LCMConfig.from_env()
+    direct = config.LCMConfig(summary_sender_platforms=raw)
+    for result in (loaded, direct):
+        assert result.summary_sender_platforms == (expected or config.LCMConfig().summary_sender_platforms)
+        assert [warning for warning in result.config_source_warnings if "LCM_SUMMARY_SENDER_PLATFORMS" in warning] == (
+            ["empty LCM_SUMMARY_SENDER_PLATFORMS; using the default platforms"] if expected is None else []
+        )
+
+
+@pytest.mark.parametrize("raw", ["false", "true", "0", "none", "null", "telegram, not a platform"])
+def test_invalid_summary_sender_platform_list(monkeypatch, raw):
+    monkeypatch.setenv("LCM_SUMMARY_SENDER_PLATFORMS", raw)
+    for result in (config.LCMConfig.from_env(), config.LCMConfig(summary_sender_platforms=raw)):
+        assert result.summary_sender_platforms == config.DEFAULT_SUMMARY_SENDER_PLATFORMS
+        assert any("invalid LCM_SUMMARY_SENDER_PLATFORMS" in warning for warning in result.config_source_warnings)
+
+
+@pytest.mark.parametrize(("env_value", "expected", "source"), [
+    (None, "telegram,slack", "config_yaml:lcm.summary_sender_platforms"),
+    (" DISCORD ", "discord", "env:LCM_SUMMARY_SENDER_PLATFORMS"),
+    ("", None, "default"),
+])
+def test_summary_sender_platforms_config_yaml(monkeypatch, env_value, expected, source):
+    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {
+        "lcm": {"summary_sender_platforms": " Telegram , Slack "},
+    })
+    set_value(monkeypatch, "LCM_SUMMARY_SENDER_PLATFORMS", env_value)
+    loaded = config.LCMConfig.from_env()
+    assert loaded.summary_sender_platforms == (expected or config.LCMConfig().summary_sender_platforms)
+    assert loaded.config_sources["summary_sender_platforms"] == source
+    assert "summary_sender_platforms" not in loaded.ignored_config_yaml_lcm_keys
+
+
+@pytest.mark.parametrize("raw", [False, True, 0, None, ["telegram"], "none"])
+def test_invalid_summary_sender_platform_yaml(monkeypatch, raw):
+    monkeypatch.delenv("LCM_SUMMARY_SENDER_PLATFORMS", raising=False)
+    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda *a: {"lcm": {"summary_sender_platforms": raw}})
+    loaded = config.LCMConfig.from_env()
+    assert loaded.summary_sender_platforms == config.DEFAULT_SUMMARY_SENDER_PLATFORMS
+    assert loaded.config_sources["summary_sender_platforms"] == "default"
+    assert len(loaded.config_source_warnings) == 1
+    assert "summary_sender_platforms" in loaded.config_source_warnings[0].lower()

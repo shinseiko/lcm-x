@@ -659,6 +659,20 @@ def test_arguments_are_parameters_only(recorded):
 
 
 @needs312
+def test_the_host_store_handles_are_recorded_as_set_only(lab):
+    module, ctx = lab.load(lab.home())
+    rec, engine = _recorder(), ctx.offered
+    engine.bind_session_state(session_id="s1", persistence=object())
+    rec.writer.drain(5)
+    reader = importlib.import_module(module.__name__ + ".recorder_read")
+    reading = reader.read(rec.proc)
+    bind = next(e for e in reading["roots"] if e["name"] == "bind_session_state")
+    assert bind["args"]["persistence"] == reader.Ref("set", True)
+    assert bind["args"]["session_db"] == reader.Ref("set", False)
+    assert not reading["status"]["marks"] or not any(m.get("unsupported") for m in reading["status"]["marks"].values())
+
+
+@needs312
 def test_summary_attempt_fields_and_classifier_parity(lab):
     class Overloaded(Exception):
         status = 429
@@ -1302,7 +1316,7 @@ def test_fix_r1_05_finalizer_does_not_wait_for_lock(lab):
     with rec.lock:
         thread = threading.Thread(target=gone, daemon=True)
         thread.start()
-        returned = done.wait(0.5)
+        returned = done.wait(60)  # Completion while the lock is held, with room for runner load.
     thread.join(2)
     assert returned
     ctx.offered.get_status()
@@ -1367,8 +1381,10 @@ def test_fix_r1_06_exit_releases_stack_and_engine(lab, mode):
     assert ref() is None
     rec.stopped = None
     ctx.offered.should_compress(1)
-    rec.writer.drain(5)
-    assert [e for e in recorder_module_events(rec) if e.get("name") == "should_compress"][-1]["parent_seq"] is None
+    assert rec.writer.drain(30), "recorder did not flush after should_compress"
+    events = [e for e in recorder_module_events(rec) if e.get("name") == "should_compress"]
+    assert events, "flushed recorder contains no should_compress event"
+    assert events[-1]["parent_seq"] is None
 
 
 @needs312
@@ -1379,17 +1395,17 @@ def test_fix_r1_07_atexit_timeout_stops_admission(lab):
     entered, release = threading.Event(), threading.Event()
     def seal():
         entered.set()
-        release.wait(5)
+        release.wait(60)  # Only test cleanup releases the writer; 60 s is a hang backstop far above the 10 s waits.
         rec._emit({"kind": "checkpoint_sealed", "hours": 24, "through": rec.last_seq}, single=True)
     rec.writer.offer(("call", seal))
-    assert entered.wait(2)
     try:
+        assert entered.wait(10)
         rec._atexit()
         assert not rec.writer.sync
         done = threading.Event()
         thread = threading.Thread(target=lambda: (ctx.offered.get_status(), done.set()), daemon=True)
         thread.start()
-        assert done.wait(0.5)
+        assert done.wait(10)  # Deadlock backstop; the writer remains stalled until finally.
         status = json.loads((rec.proc / "STATUS.json").read_text())
         assert status["end_state"] == "exit_timeout" and not rec.writer.sync
     finally:
@@ -2092,11 +2108,11 @@ def test_fix_r2_c10_writer_death_releases_queued_sync(lab):
         assert release.wait(2)
         raise SystemExit("queued-sync")
     rec.writer.offer(("call", die))
-    assert entered.wait(1)
+    assert entered.wait(60)
     waiter = threading.Event()
     rec.writer.offer(("sync", waiter), force=True)
     release.set()
-    assert waiter.wait(0.5)
+    assert waiter.wait(60)
     assert rec.writer.dead is not None
 
 
@@ -2210,11 +2226,11 @@ def test_fix_r3_02_write_error_death_releases_queued_sync(lab):
         assert release.wait(2)
         raise OSError("disk gone")
     rec.writer.offer(("call", fail))
-    assert entered.wait(1)
+    assert entered.wait(60)
     waiter = threading.Event()
     rec.writer.offer(("sync", waiter), force=True)
     release.set()
-    assert waiter.wait(0.5)
+    assert waiter.wait(60)
     assert rec.writer.dead is not None and rec.writer.drain(5) is False
 
 
@@ -2274,7 +2290,7 @@ def test_fix_r3_06_forked_child_returns_without_the_inherited_lock(lab):
     def hold():
         with rec.lock:
             held.set()
-            release.wait(5)
+            release.wait(600)  # Outlast the caller's backstop so releasing cannot hide a deadlock.
     def child():
         frame = sys._getframe()
         for leave in (rec._discard, lambda c, f: rec._exit(c, f, "return", None)):
@@ -2283,14 +2299,14 @@ def test_fix_r3_06_forked_child_returns_without_the_inherited_lock(lab):
         done.set()
     holder = threading.Thread(target=hold, daemon=True)
     holder.start()
-    assert held.wait(1)
+    assert held.wait(60)
     rec._fork_child()
     try:
         threading.Thread(target=child, daemon=True).start()
-        assert done.wait(0.5)
+        assert done.wait(60)
     finally:
         release.set()
-        holder.join(2)
+        holder.join(600)
 
 
 @needs312

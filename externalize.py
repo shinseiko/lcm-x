@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import codecs
 import contextvars
+import fnmatch
 from contextlib import contextmanager
 import hashlib
 import json
@@ -18,7 +19,9 @@ import math
 import os
 import re
 import stat
+import threading
 import time
+from collections import OrderedDict
 from pathlib import Path
 from typing import Any, BinaryIO, Dict
 
@@ -30,9 +33,8 @@ except ImportError:  # Standalone reliability scorer / older bench imports.
     from message_content import canonical_text
 
 DEFAULT_LARGE_OUTPUT_DIRNAME = "lcm-large-outputs"
-_EXTERNALIZED_REF_RE = re.compile(
-    r"\[(?:Externalized|GC'd externalized) (?:tool output|payload):.*?;\s*ref=([^;\]\s]+)\]"
-)
+_EXTERNALIZED_OPENER_RE = re.compile(r"\[(?:Externalized|GC'd externalized) (?:tool output|payload):")
+_EXTERNALIZED_REF_RE = re.compile(_EXTERNALIZED_OPENER_RE.pattern + r".*?;\s*ref=([^;\]\s]+)\]")
 _EXTERNALIZED_SEARCH_HEADER_BYTES = 64 * 1024
 _EXTERNALIZED_SEARCH_TAIL_BYTES = 64 * 1024
 
@@ -629,7 +631,9 @@ def _externalized_summary(path: Path, payload: Dict[str, Any]) -> Dict[str, Any]
         "content_chars": payload.get("content_chars", len(payload.get("content", ""))),
         "content_bytes": payload.get("content_bytes", len((payload.get("content", "") or "").encode("utf-8"))),
         "created_at": payload.get("created_at"),
-    } | ({"tool_name": payload["tool_name"]} if payload.get("tool_name") else {})
+    } | ({"tool_name": payload["tool_name"]} if payload.get("tool_name") else {}) | (
+        {"structured": True} if payload.get("structured") is True else {}
+    )
 
 
 # #680: the tool name is capped so the stub stays one line within the 512-character
@@ -925,6 +929,19 @@ def is_externalized_placeholder(text: str) -> bool:
     return bool(_EXTERNALIZED_REF_RE.fullmatch(stripped))
 
 
+def has_embedded_externalized_placeholder(text: str) -> bool:
+    """Return true when replay can extract a marker from a larger text."""
+    return bool(extract_externalized_refs(text)) and not _is_standalone_externalized_placeholder(text)
+
+
+def _is_standalone_externalized_placeholder(text: str) -> bool:
+    stripped = text.strip()
+    # The first match must end at the last character and contain no second opener.
+    match = _EXTERNALIZED_REF_RE.match(stripped)
+    return (match is not None and match.end() == len(stripped)
+            and _EXTERNALIZED_OPENER_RE.search(stripped, 1) is None)
+
+
 def load_externalized_payload(ref: str, *, config, hermes_home: str = "") -> Dict[str, Any] | None:
     if not ref or Path(ref).name != ref:
         return None
@@ -1081,6 +1098,42 @@ def _read_externalized_payload_metadata_prefix_from_handle(
         if final_text:
             text_parts.append(final_text)
     return "".join(text_parts), fields, False, prefix_truncated
+
+
+def read_externalized_payload_structured_owner(
+    ref: str, *, config, hermes_home: str = "",
+) -> tuple[str, str, str] | None:
+    """Return kind, call and session for a saved structured payload, if known."""
+    try:
+        if not ref or Path(ref).name != ref:
+            return None
+        storage_dir = get_large_output_storage_dir(config, hermes_home=hermes_home, create=False)
+        path = storage_dir / ref
+        if not path.is_file():
+            return None
+        with path.open("rb", buffering=0) as handle:
+            end = handle.seek(0, os.SEEK_END)
+            handle.seek(max(0, end - 4096))
+            _, newline, suffix = handle.read(4096).partition(b"\n")
+            if not newline:
+                return None
+            # A cut inside a nested value leaves extra closing delimiters.
+            # Parse the suffix as an object to require a top-level flag.
+            tail = json.loads("{" + suffix.decode("utf-8"))
+            if not isinstance(tail, dict) or tail.get("structured") is not True:
+                return None
+            handle.seek(0)
+            _, fields, content_seen, _ = _read_externalized_payload_metadata_prefix_from_handle(
+                handle, max_read_bytes=4096,
+            )
+        if not content_seen:
+            return None
+        for key in ("kind", "tool_call_id", "session_id"):
+            if key not in fields or (key in tail and tail[key] != fields[key]):
+                return None
+        return fields["kind"], fields["tool_call_id"], fields["session_id"]
+    except Exception:
+        return None
 
 
 def read_externalized_payload_metadata_prefix(
@@ -1312,6 +1365,111 @@ def find_externalized_payload_for_message(
     return None
 
 
+# #2856: a tool-call lookup walks the old scan's sorted file list but opens a file only when its cached
+# entry cannot decide it. An entry records the call id stored in the file (None when no call can match;
+# _EVERY_CALL when the old scan would skip or raise on it before its id test) and holds only while the
+# file's stat signature is unchanged. A lookup stops where the old scan stops, so the files it opens are
+# a subset of the old scan's, in the same order, and the payload it checks is read now, never cached.
+# An entry is stored only when the descriptor actually read (fstat) matches the path's stat before and
+# after the read; the stat after the read is defensive (not load-bearing on APFS in review probes).
+# Accepted limits: the racy window assumes timestamps no coarser than 2 s, file timestamps on the clock
+# of time.time_ns() that does not step back into a cached second, and a change time that moves on every
+# content change and rename (true on APFS and ext4; not on FAT/exFAT or some network mounts). A stored
+# call id that is not a string is indexed as absent (callers pass str). A folder the cap evicts pays the
+# cold path (each file parsed when first reached) again on its next lookups.
+_CALL_INDEX_RACY_NS = 2_000_000_000  # a change this recent may share its timestamp tick with the next one
+# Listed paths plus entries over all folders, checked after each listing and each walk: about 6 folders
+# the size of the 8,559-file reference folder, some 50 MB; one walk may exceed it by its own entries until
+# it ends, and a folder larger than the cap alone is evicted after each lookup (it stays correct, cold).
+_CALL_INDEX_MAX_ITEMS = 100_000
+_EVERY_CALL = object()
+_call_index_lock = threading.Lock()
+_call_index: "OrderedDict[Path, list]" = OrderedDict()  # folder -> [signature or None, sorted paths, entries]
+
+
+def _stat_signature(st: os.stat_result) -> tuple[int, ...]:
+    return (st.st_size, st.st_mtime_ns, st.st_ino, st.st_ctime_ns, st.st_dev, st.st_nlink)
+
+
+def _settled_signature(path: Path, now_ns: int) -> tuple[int, ...] | None:
+    try:
+        signature = _stat_signature(os.stat(path))
+    except OSError:
+        return None
+    return signature if now_ns - max(signature[1], signature[3]) >= _CALL_INDEX_RACY_NS else None
+
+
+def _call_index_items() -> int:
+    return sum(len(folder[1]) + len(folder[2]) for folder in _call_index.values())
+
+
+def _trim_call_index() -> None:
+    """Evict least recently used folders until the cache holds at most _CALL_INDEX_MAX_ITEMS items."""
+    with _call_index_lock:
+        while _call_index and _call_index_items() > _CALL_INDEX_MAX_ITEMS:
+            _call_index.popitem(last=False)
+
+
+def _folder_call_index(storage_dir: Path, now_ns: int) -> list | None:
+    """The folder's sorted listing and entries, listed again when the folder's stat moved; None when the
+    folder cannot be listed now (the caller then lists it as the old scan does, and nothing is cached)."""
+    signature = _settled_signature(storage_dir, now_ns)
+    with _call_index_lock:
+        folder = _call_index.get(storage_dir)
+    if folder is None or signature is None or folder[0] != signature:
+        try:
+            with os.scandir(storage_dir) as listing:
+                names = [entry.name for entry in listing if fnmatch.fnmatch(entry.name, "*.json")]
+        except OSError:
+            return None  # never cache a listing an error cut short
+        kept = folder[2] if folder else {}
+        folder = [signature, sorted(storage_dir / name for name in names), {n: kept[n] for n in names if n in kept}]
+    with _call_index_lock:
+        _call_index[storage_dir] = folder
+        _call_index.move_to_end(storage_dir)
+    _trim_call_index()
+    return folder
+
+
+def _tool_call_payloads(storage_dir: Path, tool_call_id: str):
+    """Yield, in the old scan's order, every payload the old scan's call-id test could pass or raise on."""
+    now_ns = time.time_ns()
+    folder = _folder_call_index(storage_dir, now_ns)
+    paths, entries = (folder[1], folder[2]) if folder else (sorted(storage_dir.glob("*.json")), {})
+    try:
+        for path in paths:
+            before = _settled_signature(path, now_ns)
+            entry = entries.get(path.name)
+            if before is not None and entry is not None and entry[0] == before:
+                if entry[1] is not _EVERY_CALL and entry[1] != tool_call_id:
+                    continue  # decided without opening: the old scan skips it at its kind or call-id test
+            key, parsed, error, opened = _EVERY_CALL, False, None, None
+            try:
+                with path.open(encoding="utf-8") as handle:
+                    opened = _stat_signature(os.fstat(handle.fileno()))
+                    payload = json.loads(handle.read())
+                parsed = True
+            except json.JSONDecodeError:
+                key = None
+            except OSError:
+                pass  # skipped, and read again next time
+            except Exception as exc:  # the old scan raises here
+                error = exc
+            if parsed and isinstance(payload, dict):
+                call_id = payload.get("tool_call_id") or "" if payload.get("kind", "tool_result") == "tool_result" else None
+                key = call_id if isinstance(call_id, str) else None
+            if before is not None and opened == before == _settled_signature(path, now_ns):  # this file, unchanged
+                entries[path.name] = (before, key)
+            else:
+                entries.pop(path.name, None)
+            if error is not None:
+                raise error
+            if parsed and (key is _EVERY_CALL or key == tool_call_id):
+                yield payload
+    finally:
+        _trim_call_index()
+
+
 def find_externalized_tool_result_content_for_call(
     *,
     tool_call_id: str,
@@ -1339,11 +1497,7 @@ def find_externalized_tool_result_content_for_call(
     storage_dir = get_large_output_storage_dir(config, hermes_home=hermes_home, create=False)
     if not storage_dir.exists() or not storage_dir.is_dir():
         return None
-    for path in sorted(storage_dir.glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            continue
+    for payload in _tool_call_payloads(storage_dir, tool_call_id):
         if payload.get("kind", "tool_result") != "tool_result":
             continue
         if (payload.get("tool_call_id") or "") != tool_call_id:
@@ -1459,6 +1613,7 @@ def maybe_externalize_tool_output(
     tool_name: str = "",
     write: bool = True,
     create_storage: bool = True,
+    structured: bool | None = None,
 ) -> Dict[str, Any] | None:
     return maybe_externalize_payload(
         content,
@@ -1471,6 +1626,7 @@ def maybe_externalize_tool_output(
         force=force,
         tool_name=tool_name,
         write=write,
+        structured=structured,
         **({} if create_storage else {"create_storage": False}),
     )
 
@@ -1489,9 +1645,12 @@ def maybe_externalize_payload(
     tool_name: str = "",
     write: bool = True,
     create_storage: bool = True,
+    structured: bool | None = None,
 ) -> Dict[str, Any] | None:
     """Externalize one normalized payload if configured (``write=False``: the placeholder it would get, no file;
     ``create_storage=False``, #787 background preparation only: no storage directory is created either).
+    ``structured`` records whether the original content was a list or dict. An unknown
+    form leaves the note alone, and a known text removes it when reusing a file.
 
     Returns a dict with a compact placeholder and the durable JSON payload path,
     or ``None`` when disabled, below threshold and not forced, or storage is
@@ -1527,13 +1686,17 @@ def maybe_externalize_payload(
     )
     if existing is not None:
         existing_path = storage_dir / existing["ref"]
-        existing_payload = None
-        if metadata:
+        forget_form = structured is False and existing.get("structured") is True
+        if write and (metadata or forget_form):
             try:
                 existing_payload = json.loads(existing_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError):
                 existing_payload = None
-            if existing_payload is not None and _merge_persisted_output_marker_metadata(existing_payload, metadata):
+            if existing_payload is not None:
+                updated = bool(metadata and _merge_persisted_output_marker_metadata(existing_payload, metadata))
+                if forget_form:
+                    updated = existing_payload.pop("structured", None) is not None or updated
+            if existing_payload is not None and updated:
                 try:
                     _replace_externalized_payload(existing_path, existing_payload)
                     existing = _externalized_summary(existing_path, existing_payload)
@@ -1574,6 +1737,8 @@ def maybe_externalize_payload(
     }
     if tool_name and kind == "tool_result":
         payload["tool_name"] = str(tool_name)
+    if structured is True:
+        payload["structured"] = True
     if metadata:
         payload.update(_safe_persisted_output_metadata(metadata))
         _merge_persisted_output_marker_metadata(payload, metadata)

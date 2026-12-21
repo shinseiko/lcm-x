@@ -27,8 +27,9 @@ def uid_mode(request, monkeypatch):
         monkeypatch.delenv("LCM_HOST_MESSAGE_UID", raising=False)
     else:
         monkeypatch.setenv("LCM_HOST_MESSAGE_UID", request.param)
-    assert host_message_uid_mode() == ("shadow" if request.param == "unset" else request.param)
     monkeypatch.setattr(host_uid_emit, "_host_uid_capability", True)
+    assert host_message_uid_mode() == ("shadow" if request.param == "unset" else request.param)
+    assert host_uid_emit.identity_emit_enabled() == (request.param != "off")
     return request.param
 
 
@@ -50,7 +51,6 @@ def committed_stub_exit(uid_mode, host_for, monkeypatch, caplog):  # noqa: F811
     grow_over_threshold(host)
     result, original = stub_first_result(host, caplog)
     engine = host.engine
-    assert engine._uid_recognition_enabled() == (uid_mode == "on")
     assert len(result) == len(original)
     assert engine._last_compress_leaves[1] == engine._compress_host_rows_consumed == 0
     assert engine._verified_lcm_summary_prefix_end(result[0]["content"])

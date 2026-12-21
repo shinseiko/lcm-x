@@ -24,8 +24,8 @@ def test_uid_pass_allows_bare_owner(monkeypatch):
 def test_same_thread_nesting_keeps_other_threads_out_until_outer_returns(tmp_path, monkeypatch):
     outer, nested, other = [], [], []
     with _closing(_open(tmp_path)) as engine, ThreadPoolExecutor(max_workers=1) as worker:
-        def owned(messages, *_args):
-            if messages is outer:
+        def owned(messages, *_args, caller_messages, **_kwargs):
+            if caller_messages is outer:
                 assert engine.compress(nested, current_tokens=0) is not nested
                 assert worker.submit(engine.compress, other, 0).result(timeout=1) is other
                 assert engine._compress_reentry_refusals == 1

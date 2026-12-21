@@ -384,6 +384,9 @@ def _run_locked(kind: str, fixture: Fixture) -> Run:
 
 
 _PS_LITERAL = r"'(?:[^']|'')*'"
+# A bash word as `printf %q` may spell it: bare characters, or backslash-escaped ones
+# (an escaped space is how a path with a space survives as one word).
+_SH_WORD = r"((?:[^\\\s]|\\.)+)"
 
 
 def _sh_word(token: str) -> str:
@@ -398,11 +401,12 @@ def _ps_word(token: str) -> str:
 # Invocation syntax: each script's command lines reduced to the values they carry.
 _INVOCATIONS = {
     "sh": (
-        (r"HERMES_HOME=(\S+) hermes -p (\S+)", "<hermes home={0} profile={1}>"),
-        (r"HERMES_HOME=(\S+) HERMES_PROFILE=(\S+) \./scripts/install\.sh", "<installer home={0} profile={1}>"),
-        (r"HERMES_HOME=(\S+) \./scripts/install\.sh", "<installer home={0}>"),
-        (r"HERMES_PROFILE=(\S+) \./scripts/install\.sh", "<installer profile={0}>"),
-        (r"HERMES_HOME=(\S+) selects (\S+) but HERMES_PROFILE=(\S+?)\.(?=\s)",
+        (r"HERMES_HOME=" + _SH_WORD + r" hermes -p " + _SH_WORD, "<hermes home={0} profile={1}>"),
+        (r"HERMES_HOME=" + _SH_WORD + r" HERMES_PROFILE=" + _SH_WORD + r" \./scripts/install\.sh",
+         "<installer home={0} profile={1}>"),
+        (r"HERMES_HOME=" + _SH_WORD + r" \./scripts/install\.sh", "<installer home={0}>"),
+        (r"HERMES_PROFILE=" + _SH_WORD + r" \./scripts/install\.sh", "<installer profile={0}>"),
+        (r"HERMES_HOME=" + _SH_WORD + r" selects " + _SH_WORD + r" but HERMES_PROFILE=((?:[^\\\s]|\\.)+?)\.(?=\s)",
          "HERMES_HOME={0} selects {1} but HERMES_PROFILE={2}."),
     ),
     "ps1": (
@@ -548,6 +552,15 @@ def test_invocation_syntax_keeps_the_values_it_reduces():
     assert _invocations("Retry: $env:HERMES_HOME='C:\\other'; hermes -p work plugins list", "ps1") \
         != _invocations(sh, "sh")
     assert _invocations("x .\\scripts\\install.ps1 -HermesHome 'a''b' alone", "ps1") == "x <installer home=a'b> alone"
+    # A home with a space arrives %q-escaped, and must survive as one word rather than
+    # truncating at the escaped space.
+    spaced = r"Retry: HERMES_HOME=/c/Jane\ Doe/home hermes -p work plugins list"
+    assert _invocations(spaced, "sh") == "Retry: <hermes home=/c/Jane Doe/home profile=work> plugins list"
+    assert _invocations(spaced, "sh") == _invocations(
+        "Retry: $env:HERMES_HOME='/c/Jane Doe/home'; hermes -p work plugins list", "ps1")
+    # And the escape is what carries the space: a bare one is a different word sequence.
+    assert _invocations(r"Retry: HERMES_HOME=/c/Jane Doe/home hermes -p work plugins list", "sh") \
+        != _invocations(spaced, "sh")
 
 
 def test_every_allowed_adaptation_is_used_or_built_in():
