@@ -145,3 +145,39 @@ Cleanup apply is separately feature-gated. Never infer permission to enable it f
   a deterministic embedding-privacy configuration fault, not load shedding. Check the
   `LCM_SENSITIVE_PATTERNS` catalog (nonempty, recognized names) and whether the registered
   vector revision matches the current posture; re-run `/lcm embed warmup` after any change.
+- **A summary model that cannot produce valid summaries stalls compaction silently.**
+  `lcm_status` shows `last_compression_status` and `threshold_full_sweep.stop_reason`.
+  A `stop_reason` of `summary_result_rejected` means the summary route returned
+  output the engine could not use (empty, reasoning-only, integrity contract
+  violated, or not shorter than the source). The route is not retried immediately:
+  a `no_progress` hold blocks further attempts until its expiry (reported in
+  `lcm_status.no_progress_hold`), and `compression_count` stays at zero. The
+  route's circuit breaker also counts rejections against
+  `LCM_SUMMARY_CIRCUIT_BREAKER_REJECTION_THRESHOLD` (default 6). Diagnose by
+  checking `lcm_status.summary_route` (state, seconds_left, last_error_class,
+  provider, model) and the auxiliary compression model in `config.yaml`
+  (`auxiliary.compression.provider` / `auxiliary.compression.model`). The summary
+  model must be capable of producing structured output; a small free model may
+  reject every call. Fix the auxiliary model, not an LCM key.
+- **A model switch changes the window and the trigger together.** `LCM_MODEL_THRESHOLDS`
+  keys are substrings of the active route's model name, so a route that does not
+  match any key falls back to the global `lcm.context_threshold`. Switching from
+  a 1M model (keyed at 0.40, trigger ~419k) to a 262k model (unkeyed, 0.75,
+  trigger ~196k) drops the trigger by more than half. Read `lcm_status` after any
+  model change before assuming the previous pressure still applies. The configured
+  `configured_context_threshold` (the global) and the resolved `context_threshold`
+  (after model match) will differ whenever a key matched; they agree when none did.
+- **Context-length probe failure silently quarters the trigger.** Hermes probes the
+  provider's `/v1/models` for the real window and caches it; when the entry omits
+  `context_length` the probe fails, Hermes warns once per model+endpoint and
+  assumes 256,000. LCM derives its trigger from that fallback, so a 1M route
+  compacts at roughly a quarter of the intended point (a 4x error) with no signal
+  beyond that log line. Read `lcm_status.context_length` and
+  `context_length_source` before trusting `threshold_tokens`; a value of exactly
+  256000 on a model you believe is larger is the tell. Pin `model.context_length`
+  in `config.yaml` to make it deterministic, in the same session you add any
+  provider whose model metadata is unknown. A delisted or renamed model fails this
+  probe every time, so a per-model `LCM_MODEL_THRESHOLDS` key alone does not
+  protect the trigger. Note also that `LCM_MODEL_THRESHOLDS` multiplies whatever
+  window the host resolved — the same key yields 419k on a correct 1M resolution
+  and 102k on a 256k fallback.

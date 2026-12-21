@@ -27,6 +27,30 @@ update the config before restarting Hermes after the update. Legacy
 
 Restart Hermes after changing plugin or context-engine configuration. Verify with `hermes plugins list`. `lcm_status` shows the active settings before the first message. After a normal message it also shows the session and the store.
 
+## Where a setting goes
+
+An LCM setting has three possible homes. Choosing the wrong one fails silently.
+
+| Home | Example | Notes |
+|---|---|---|
+| Environment variable | `LCM_CONTEXT_THRESHOLD=0.6` | Highest precedence; the `LCM_*` name must be exact |
+| `config.yaml`, top-level `lcm:` section | `lcm:` / `  context_threshold: 0.6` | Only four keys are read here |
+| `config.yaml`, `compression.threshold` | `compression:` / `  threshold: 0.5` | Hermes-wide; LCM reads it only as a fallback |
+
+Exactly four keys are valid under `lcm:`: `context_threshold`,
+`model_thresholds`, `summary_reasoning_effort`, `expansion_reasoning_effort`.
+Every other `LCM_*` control listed under "High-impact controls" below is
+**environment-only** and has no `config.yaml` key at all. Do not invent one.
+Confirm the home and spelling from `lcm_status.config_sources`, which names the
+exact source per field (`env`, `config_yaml:lcm.context_threshold`,
+`config_yaml:compression.threshold`, or `default`). Trust `config_sources` over
+`config.yaml` when the two disagree: the engine resolves its config once at
+construction, so an edit applies only after a restart. An empty
+`ignored_config_yaml_lcm_keys` list only means nothing extra sits inside the
+top-level `lcm:` section; it is not proof your key was recognized. A key nested
+under `context:` (for example `context.lcm_context_threshold`) sits outside the
+section the engine reads, so it is neither honored nor reported.
+
 ## Installation
 
 An existing source checkout can install profile-aware plugin and skill links with
