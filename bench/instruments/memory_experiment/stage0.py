@@ -22,7 +22,7 @@ FORMS = {"fact": {"sources": [int], "answer": str, "answer_alt": [str], "questio
 DERIVED = {"turn_role": str, "act_role": lambda v: v is None or type(v) is str, "act_tool_names": [str],
            "act_in_turn": bool, "rule_roles": [str], "same_session": bool,
            "embedded": {"turn": bool, "sources": [bool], "rule": [bool]}}
-REASONS = (*asof.REASONS, *prompt.CASE_REASONS, *prompt.ARM_REASONS)
+REASONS = (*asof.REASONS, *prompt.CASE_REASONS, *prompt.ARM_REASONS, "after_boundary")
 SIZES = dict.fromkeys(("tokens", "tail_fitted", "tail_left", "summaries_placed", "summaries_left"), int)
 DIFFERENCES = {"eligible_but_in_prompt": int, "out_but_not_eligible": int, "touches_case": bool}
 TIME = {"turns_until_compacted": int, "open": bool, "embedded": bool}
@@ -33,13 +33,16 @@ OPTIONS = {"row": int, "first": int, "seed": int, "count?": int, "groups?": int,
 SET_ASIDE = dict.fromkeys(("first", "keep_out", "cases", "exclude"), int)
 SAMPLE = {"mode": ("independent", "groups"), "options": OPTIONS, "population": int, "set_aside": SET_ASIDE,
           "turns": [int], "groups": [[int]], "sha256": read.keyed_hash}
-PUBLIC = {"options": {"carry_vectors": bool, "limit?": int, "window": int, "answers": int, "reserve": int},
+WANTED = ("sources", "old", "new", "rule")
+FITTED = {"reason?": REASONS, "said_in_prompt?": [WANTED], **{k + "?": v for k, v in {**SIZES, **DIFFERENCES, **SCORING}.items()}}  # what one fitted prompt holds
+PUBLIC = {"options": {"carry_vectors": bool, "limit?": int, "window": int, "answers": int, "reserve": int,
+                      "vectors?": ("local", "voyage")},
           "counter": ("exact", "estimate"), "sample?": SAMPLE, "sample_sha256?": read.keyed_hash,
           "repaired_summaries": ("unknown",), "index_seconds": read.number,
           "moments": [{"turn": int, "build_seconds": read.number, "verify_seconds?": read.number,
                        "store_bytes?": int, "reason?": REASONS}],
-          "cases": [{"case": int, "cohort": COHORTS, "turn": int, "moment": int, "reason?": REASONS,
-                     **{k + "?": v for k, v in {**SIZES, **DIFFERENCES, **TIME, **SCORING}.items()}}],
+          "cases": [{"case": int, "cohort": COHORTS, "turn": int, "moment": int, **FITTED,
+                     **{k + "?": v for k, v in TIME.items()}}],
           "ordinary": [{"turn": int, "moment": int, "reason?": REASONS, **TIME}],
           "totals": {"cohorts": {c: {"cases": int, "refused": int, "differences": int, "flagged": int,
                                     **dict.fromkeys(SCORING, int)} for c in COHORTS},
@@ -67,11 +70,13 @@ def form(value, schema, line):
         raise RehearsalError(f"cases line {line} keys unexpected")
 
 
-def cases_from(path, *, optional_questions=False):
+def cases_from(path, *, optional_questions=False, digest=None):
     common = {"id": str, "cohort": COHORTS, "turn": int, "opening": ("person", "automated"), "derived?": DERIVED}
     cases = []
     with path.open("rb") as stream:
         for line, raw in enumerate(stream, 1):
+            if digest is not None:
+                digest.update(raw)
             try:
                 case = json.loads(raw, object_pairs_hook=unique)
             except (ValueError, RecursionError):
@@ -91,6 +96,8 @@ def cases_from(path, *, optional_questions=False):
 
 
 def arguments(commands):
+    from . import stage0_arms
+
     sample = commands.add_parser("stage0-sample")
     measure = commands.add_parser("stage0")
     for parser in (sample, measure):
@@ -107,6 +114,7 @@ def arguments(commands):
     measure.add_argument("--carry-vectors", action="store_true")
     measure.add_argument("--limit", type=int)
     measure.add_argument("--allow-estimate", action="store_true")
+    stage0_arms.arguments(measure)
 
 
 def ranges(path):
@@ -275,7 +283,7 @@ def source_turn(index, turn):
     return dict(turns_until_compacted=count, open=end is None, embedded=embedded)
 
 
-def visit_case(moment, tools, case, query):
+def visit_case(moment, tools, case, query, *, said=False):
     """The extension point for recall and vectors, using stage 2's unchanged A prompt."""
     case = {**case, "question": case.get("question", query)}
     try:
@@ -293,14 +301,23 @@ def visit_case(moment, tools, case, query):
     end = moment.engine._dag.coverage_end(moment.frontier())
     gone = {i for i in rows if end is not None and i <= end}
     eligible, out = gone & tail, rows - gone - tail
-    named = set().union(*(case.get(key, []) for key in ("sources", "old", "new", "rule")))
+    named = set().union(*(case.get(key, []) for key in WANTED))
     result = dict(tokens=shown.tokens(), tail_fitted=len(tail), tail_left=found.left["tail"],
                   summaries_placed=len(found.nodes), summaries_left=found.left["summaries"],
                   eligible_but_in_prompt=len(eligible), out_but_not_eligible=len(out),
                   touches_case=bool(named & (eligible | out)))
-    for key in ("sources", "old", "new", "rule"):
+    for key in WANTED:
         if key in case:
             result[key + "_in_tail"] = len(set(case[key]) & tail)
+
+    def words(ids):  # a row without text (only a tool call, say) has none to compare
+        return {(row["role"], row["content"]) for i in ids if asof.sqlite_int(i) and (row := moment.engine._store.get(i))
+                and (row["content"] or "").strip()}
+
+    if said:
+        held = words(tail) | {("user", case["question"])}
+        if kinds := [key for key in WANTED if key in case and words(case[key]) & held]:
+            result["said_in_prompt"] = kinds  # the row itself or another one with the same words
     if "answer" in case:
         def normalize(text):
             return " ".join(text.casefold().split())
@@ -331,10 +348,12 @@ def interrupt(*_):
     raise KeyboardInterrupt
 
 
-def run(args):
+def run(args, guard=None):
     from .chain import fixed_counter, tool_lists
+    from . import stage0_arms
 
-    cases = cases_from(args.cases)
+    digest = sha256()
+    cases = cases_from(args.cases, optional_questions=args.arms, digest=digest)
     if args.limit is not None and args.limit < 0:
         raise RehearsalError("the moment limit must be a nonnegative integer")
     work, out = (p.parent.resolve() / p.name for p in (args.work, args.out))
@@ -349,16 +368,28 @@ def run(args):
               "moments": [], "cases": [], "ordinary": []}
     if args.limit is not None:
         record["options"]["limit"] = args.limit
+    complete = out / "stage0.json"
     with fixed_counter(None if args.allow_estimate else "exact", offline=True) as counter, \
-            asof.new_output(out), source_store(args.store) as (conn, _):
+            asof.new_output(out, completed=complete), ExitStack() as source_stack, ExitStack() as arm_stack:
+        conn, _ = source_stack.enter_context(source_store(args.store))
         record["counter"] = counter
         members, ordinary = {}, {}
         for i, case in enumerate(cases):
             members.setdefault(case["turn"], []).append(i)
+        sample = None
         if args.sample:
             sample = checked_sample(conn, cases, args)
             record.update(sample=sample, sample_sha256=sample["sha256"])
             ordinary = {group[0]: group for group in sample["groups"]}
+
+        arms = stage0_arms.Arms(args, conn, counter, cases, sample, arm_stack) if args.arms else None
+        if arms:
+            record["arms"] = arms.record
+            arms.record["cases_sha256"] = digest.hexdigest()  # of the bytes that were read
+            record["options"]["vectors"] = args.vectors
+            groups = {i: g for g, group in enumerate(ordinary.values()) for i in group}
+        ungrouped = iter(())
+        individual = False
 
         index = None
 
@@ -369,18 +400,24 @@ def run(args):
 
         def visit(folder, counts):
             turn = counts["turn"]
+            if individual:
+                arms.visit(folder, turn, [(dict(turn=turn, moment=turn, group=next(ungrouped), ungrouped=True), None)],
+                           counts.get("reason"))
+                return
             entry = {k: counts[k] for k in ("turn", "build_seconds")}
             if folder is None:
                 entry["reason"] = counts["reason"]
             else:
                 entry.update(verify_seconds=counts["verify_seconds"], store_bytes=counts["bytes"])
             record["moments"].append(entry)
+            after = bool(arms and arms.boundary is not None and folder is not None and
+                         prompt.Moment.from_folder(folder).t_time >= arms.boundary)
             for i in ordinary.get(turn, []):
                 values = source_turn(index, i)
                 record["ordinary"].append(dict(turn=i, moment=turn, **values,
                                                **({"reason": entry["reason"]} if folder is None else {})))
             with ExitStack() as stack:
-                if folder is not None and turn in members:
+                if folder is not None and turn in members and not after:
                     moment = prompt.Moment.from_folder(folder)
                     with clock.at(moment.t_time):
                         stack.enter_context(moment)
@@ -390,18 +427,39 @@ def run(args):
                     values = source_turn(index, turn)
                     if folder is None:
                         values["reason"] = entry["reason"]
+                    elif after:
+                        values["reason"] = "after_boundary"
                     else:
                         query = case.get("question")
                         if query is None:
                             query, = conn.execute("SELECT content FROM messages WHERE store_id = ?", (turn,)).fetchone()
-                        values.update(visit_case(moment, tools, case, query or ""))
+                        values.update(visit_case(moment, tools, case, query or "", said=args.arms))
                     record["cases"].append(dict(case=i, cohort=case["cohort"], turn=turn, moment=turn, **values))
+            if arms:
+                entries = [(dict(case=i, turn=turn, moment=turn), cases[i]) for i in members.get(turn, [])]
+                entries.extend((dict(turn=i, moment=turn, group=groups[i], ungrouped=False), None) for i in ordinary.get(turn, []))
+                arms.visit(folder, turn, entries, counts.get("reason"))
 
         turns = list(dict.fromkeys([*members, *ordinary]))[:args.limit]
         record["index_seconds"] = asof.each_moment(args.store, args.payloads, turns, work, visit,
                                                    carry_vectors=args.carry_vectors, source_conn=conn, remove_work=True,
                                                    index_factory=make_index)
+        if arms and arms.local and args.ungrouped:
+            individual = True
+            extra = [(i, groups[i]) for group in list(ordinary.values())[:args.ungrouped] if group[0] in turns for i in group]
+            ungrouped = iter(g for _, g in extra)
+            if extra:
+                asof.each_moment(args.store, args.payloads, [i for i, _ in extra], work, visit,
+                                 carry_vectors=True, source_conn=conn, remove_work=True, index_factory=make_index)
         record["totals"] = totals(record["cases"])
-        read.validate(record, PUBLIC, "stage0.json")
-        (out / "stage0.json").write_text(json.dumps(record, sort_keys=True, indent=1) + "\n", encoding="utf-8")
+        read.validate(record, {**PUBLIC, **({"arms": stage0_arms.PUBLIC} if arms else {})}, "stage0.json")
+        arm_stack.close()
+        source_stack.close()  # prove the original copy is unchanged before publishing
+        if guard is not None:
+            guard.check()
+        pending = out / "stage0.pending"
+        with private_file(pending) as stream:
+            stream.write(json.dumps(record, sort_keys=True, indent=1) + "\n")
+        args._stage0_publishing = complete
+        pending.replace(complete)
     return record
