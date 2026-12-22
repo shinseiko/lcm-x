@@ -10,16 +10,23 @@ build each arm's prompt, let a reader answer, mark the replies and read the resu
                  [--claude PATH] [--spacing SECONDS] [--claude-home FOLDER] [--claude-temp FOLDER]
     run.py read --out RUN [--person FILLED_SHEET]
 """
+import os
 import signal
 import sys
 
 if __name__ == "__main__":  # an interrupt before the run's own handler: the fixed line and 130, never a trace
-    signal.signal(signal.SIGINT, lambda *_: sys.exit(print("memory experiment interrupted; run the same command to "
-                                                           "continue the run", file=sys.__stderr__) or 130))
+    def early_interrupt(*_):
+        if sys.argv[1:2] == ["stage0-embed"]:
+            os.environ.pop("VOYAGE_API_KEY", None)
+        sys.exit(print("memory experiment interrupted; run the same command to continue the run",
+                       file=sys.__stderr__) or 130)
+
+    signal.signal(signal.SIGINT, early_interrupt)
+    if sys.argv[1:2] == ["stage0-embed"]:
+        signal.signal(signal.SIGTERM, early_interrupt)
 import argparse
 import json
 import logging
-import os
 import time
 from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
@@ -219,8 +226,9 @@ def measure(store, payloads, cases_path, out, *, carry_vectors=False, limit=None
     if limit is not None and (type(limit) is not int or limit < 0):
         raise RehearsalError("the moment limit must be a nonnegative integer")
     turns = list(dict.fromkeys(case["turn"] for case in read_cases(cases_path)))[:limit]
-    out = Path(out).resolve()
-    refuse_output(out)
+    out = Path(out)
+    out = out.parent.resolve() / out.name
+    refuse_output(out, resolve_leaf=False)
     refuse_source_output(out, store, payloads)
     work = out / "work"
     moments, stopped, sampled_peak, completed_peak = [], Event(), 0, 0
@@ -363,10 +371,14 @@ class Parser(argparse.ArgumentParser):
 
 
 def main(argv=None, *, command=False):
+    embedding = list(sys.argv[1:] if argv is None else argv)[:1] == ["stage0-embed"]
     try:
         return _main(argv, command)
     except KeyboardInterrupt:  # before the run's handler is installed (arguments, set-up): the fixed line, never a trace
         return _interrupted()
+    finally:
+        if embedding:
+            os.environ.pop("VOYAGE_API_KEY", None)
 
 
 def _main(argv, command):
@@ -381,6 +393,11 @@ def _main(argv, command):
         timing.add_argument(f"--{name}", required=True, type=Path)
     timing.add_argument("--carry-vectors", action="store_true", help="copy stored vectors for the kept rows")
     timing.add_argument("--limit", type=int, help="measure the first N distinct turns")
+    from . import stage0, stage0_embed, stage0_local
+
+    stage0.arguments(commands)
+    stage0_embed.arguments(commands)
+    stage0_local.arguments(commands)
     count = commands.add_parser("survey")
     count.add_argument("--store", required=True, type=Path)
     count.add_argument("--cases", type=Path)
@@ -412,7 +429,14 @@ def _main(argv, command):
     reading.add_argument("--out", required=True, type=Path)
     reading.add_argument("--person", type=Path, help="the person's filled sheet (private)")
     args = parser.parse_args(argv)
+    args.sandbox = command  # a caller in the same process keeps its process
     if args.command != "chain":
+        if args.command in ("stage0", "stage0-embed", "stage0-local"):
+            previous = signal.signal(signal.SIGTERM, stage0.interrupt)
+            try:
+                return _run(args)
+            finally:
+                signal.signal(signal.SIGTERM, previous)
         return _run(args)
     from .reader import INTERRUPTS
 
@@ -432,8 +456,19 @@ def _run(args):
 
     guard, undo = None, None
     try:
+        if args.command == "stage0-local" and args.sandbox:
+            from . import os_network
+
+            os_network.enter()  # does not return where it starts the command again
         isolated_home()
-        guard = SocketGuard().install()
+        if args.command == "stage0-embed" and args.provider == "voyage" and not args.list:
+            from .embed_guard import VoyageGuard
+
+            guard = VoyageGuard().install()
+        else:
+            guard = SocketGuard().install()
+        if args.command == "stage0-embed" and (args.provider != "voyage" or args.list):
+            os.environ.pop("VOYAGE_API_KEY", None)
         os.umask(0o077)
         undo = temp_in_memory()  # before the product is loaded and before any store is opened
         logging.disable(logging.CRITICAL)
@@ -469,6 +504,26 @@ def _run(args):
                 record = measure(args.store, args.payloads, args.cases, args.out,
                                  carry_vectors=args.carry_vectors, limit=args.limit)
                 report, failed = f"{record['totals']['built']} moments measured, {record['totals']['left_out']} left out\n", False
+            elif args.command == "stage0-local":
+                from . import stage0_local
+
+                failed = stage0_local.run(args, guard)
+                report = "local vector record written\n"
+            elif args.command == "stage0-embed":
+                from . import stage0_embed
+
+                record = stage0_embed.run(args, guard)
+                sent, cached, aside, failures = stage0_embed.totals(record)
+                report, failed = f"{sent} sent, {cached} already cached, {aside} set aside, {failures} failed\n", failures > 0
+            elif args.command in ("stage0", "stage0-sample"):
+                from . import stage0
+
+                if args.command == "stage0":
+                    rule_hash(args.rule)
+                    stage0.run(args)
+                else:
+                    stage0.sample_command(args)
+                report, failed = "count-only record written\n", False
             else:
                 report, failed = verify(args.out, args.words)
             guard.check()

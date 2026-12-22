@@ -129,6 +129,22 @@ To load it from another cache, for example one shared, read-only
 cache for several profiles, set fastembed's own `FASTEMBED_CACHE_PATH` (default: the user cache directory).
 Pre-seed a read-only cache: `warmup` cannot download into it.
 
+### ONNX Runtime usage reports
+
+FastEmbed runs on Microsoft's ONNX Runtime. On macOS and Linux that library sends usage reports to Microsoft
+by default from version 1.29.0: details of the computer, an install id, facts about the model, speed, and error
+messages of the library. We found no message text in the reports we read (#3769). LCM-X sets
+`ORT_DISABLE_TELEMETRY=1` when it loads, which stops them. To allow the reports, set `ORT_DISABLE_TELEMETRY=0`
+yourself.
+
+If another plugin loads ONNX Runtime before LCM-X, that comes too late, and the log says so. Set
+`ORT_DISABLE_TELEMETRY=1` in the environment that starts Hermes instead.
+
+On Windows the library can use the reporting built into Windows, which the variable does not control. There
+LCM-X calls the library's own off switch right after loading it, so a first start-up event can still be recorded.
+
+FastEmbed 0.10.0 and newer also switch the reports off.
+
 ### Install consent, updates and recovery
 
 `scripts/install.sh` links LCM-X core and its skill as before, enables the core
@@ -480,6 +496,22 @@ FTS-only instantly.
 For Voyage contextualized chunk embeddings, each document (one list of chunks) has a limit
 of 32,000 tokens. A long message is sent as several documents in chunk order. Each request
 can contain up to 1,000 documents, 120,000 total tokens, and 16,000 total chunks.
+
+When a Voyage contextualized, OpenAI-compatible or Ollama endpoint rejects a chunk request with
+HTTP 400 (for example, one chunk is over the model's input limit; OpenAI-compatible and Ollama
+requests are also split on HTTP 413), the chunk backfill sends the request again in halves, so the
+other chunks of the request still get their vectors. A chunk left without a vector is never
+truncated or marked embedded:
+
+- A chunk the endpoint rejects on its own counts as `failed`. Automatic passes hold it for an
+  hour before trying it again; a manual run tries it again on the next run.
+- A batch costs at most `4 * (ceil(log2(n)) + 1)` rejected requests (24 for 32 chunks). When an
+  OpenAI-compatible or Ollama batch runs out, the chunks still unresolved, sent or not, also
+  count as `failed`: automatic passes hold them for an hour, and a manual run leaves them as
+  uncertain remote acceptance (retry them with `--apply --retry-uncertain`), as a rejected
+  request without the split does.
+- When the backfill is asked to stop between two of these requests, the chunks not yet sent
+  again are released without counting as `failed`; the next run picks them up.
 
 The distinction matters for privacy. The summary corpus starts from model-generated summaries; the
 chunk corpus starts from raw message bytes, including tool-result output and error/traceback content.
