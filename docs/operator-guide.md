@@ -922,16 +922,23 @@ follows a line that names the kind (`LCM summary discarded empty output`, `... r
 source. A route opens with `LCM summary route circuit opened for <route> after N failure(s)` or
 `... after N rejected result(s)`. For a contract rejection, the result line adds `contract=<check> fault=<code>`
 after `reason=no_content`. The warning includes `check`, `fault`, and `reply_tokens`, the token count of the
-reply checked against the contract. It adds `finish=length` if the host reports that it reached its length limit.
+reply checked against the contract. If the host reports that the reply reached its length limit, the warning adds
+`finish=length`, the fault is `cut_at_limit`, and `parser=<code>` beside it holds the fault found in the text.
 The INFO line remains `LCM summary contract shape: check=<check> last_line=<list|heading|bold|trailing|missing|other>`.
 For empty and reasoning-only replies, the result line adds only `fault=<code>` after `reason=no_content`.
 These diagnostics omit reply text and tag names.
+
+If `cut_at_limit` returns often for one model, that model needs more room than the limit allows (with some
+providers, hidden reasoning counts toward it). The second try asks for a
+shorter summary and also has a lower limit, so the same model can be cut again. Add a fallback summary model that finishes
+its replies (`LCM_SUMMARY_FALLBACK_MODELS`), or choose another summary model.
 
 `hint_after_closer` is logged when the only `</lcm-summary>` is followed by a single recognized expansion hint.
 The hint becomes the last line of the summary body. If the body already ends with a hint, that hint is kept.
 
 | Fault | Meaning |
 |---|---|
+| `cut_at_limit` | The host reported that the reply reached its length limit, and the text that arrived failed the check. `parser=<code>` in the warning gives the fault from this table that the cut text showed. |
 | `no_opener` | The reply did not start with the required opening tag. |
 | `wrong_nonce` | The reply started with an envelope opener that did not match this call. |
 | `text_after_closer` | Text followed `</lcm-summary>` outside the single-hint exception above. |
@@ -2273,6 +2280,52 @@ never carry argument text or `.env` values, but the production tool code it runs
 can log a warning that quotes an argument (an unsupported `lcm_grep`
 `session_scope` value), and that warning goes to the same file. Stdout carries
 only protocol lines.
+
+## Resolve message keys from another Hermes plugin
+
+Fetch the engine on each use and never keep it between calls.
+
+```python
+from hermes_cli.plugins import get_plugin_context_engine
+resolve = getattr(get_plugin_context_engine(), "resolve_message_key", None)
+source = resolve(key) if resolve else None   # "lcm:123" or None
+```
+
+The key is `hermes:<session_id>:<h>:<ms>:<b|a>`. Compute `h` from the first 12
+lowercase hex digits of SHA-256 over the UTF-8 bytes of `role + "\n" + content`.
+Use text content as-is, use `json.dumps(content, ensure_ascii=False, sort_keys=True)`
+for structured content, and use the empty string for null content. Use the
+observed UTC time in milliseconds for `ms`.
+
+In `pre_llm_call`, Hermes can hold two texts for the current user message: the
+clean one in `user_message`, and the one the model sees in the last user row of
+`conversation_history` (with an image description, a quoted reply or a restart
+note, for example). LCM-X stores one or the other, depending on when it first
+reads the turn. If the two differ, make a key for each and try both.
+
+Use `b` if you stamp before storage. It returns the earliest match from 5 seconds
+before the stamp to 24 hours after it. Use `a` if you stamp after storage. It
+returns the latest match from 24 hours before the stamp to 5 seconds after it.
+Both windows include their endpoints and use the exact session ID. Under `a`,
+a copy stored again at a restart can be the answer. It holds the same text.
+
+An answer names a stored message with the same session, role and text. If that
+text occurs more than once in the window, it can be another occurrence: a "Done."
+repeated within 5 seconds of the stamp, or an earlier or later one when the
+message itself was not stored with the same text.
+
+Some messages can remain unresolved because storage changes the content: text of
+more than about 100,000 characters or 25,000 tokens, tool results over the
+configured threshold (12,000 characters by default), embedded base64 data, runaway
+repeated assistant output, text with lone surrogates, and secrets when
+`sensitive_patterns_enabled` is on. The lookup also leaves messages unresolved
+if LCM-X stores them under another session ID, such as after the host starts a
+new session, joins them with the next user message, or does not store them.
+
+One lookup reads at most 5,000 messages of the session, starting at the stamp's
+side of the window. A match behind more messages than that stays unresolved, so
+`None` does not prove that a message was not stored. A store that belongs to
+another Hermes profile is refused, as everywhere else in LCM-X.
 
 ## Import and backfill
 
