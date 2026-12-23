@@ -197,7 +197,7 @@ def test_the_scripted_loop_refuses_each_call_of_S_and_waits_for_a_reply(built):
 
 
 def test_S_changes_no_other_set_up():
-    assert list(prompt.ARMS) == ["0", "A", "N", "G", "X", "A2"] and list(prompt.SETUPS) == [*prompt.ARMS, "S"]
+    assert list(prompt.ARMS) == ["0", "A", "N", "G", "X", "A2"] and list(prompt.SETUPS) == [*prompt.ARMS, "S", "V"]
     assert prompt.changed(prompt.SETUPS["S"]) == {"tools"} and all(arm.tools for arm in prompt.ARMS.values())
     assert prompt.system_text(1.8e9) == prompt.system_text(1.8e9, prompt.ARMS["G"]) == \
         prompt.SYSTEM + " " + prompt.TODAY.format(date="2027-01-15")
@@ -242,6 +242,16 @@ def test_what_a_cut_answer_still_says_of_a_call_is_counted():
     text, renamed, cut = bare.answer('{"n": 1, "expand_hint": "lcm_expand(store_id=', "lcm_recall")
     assert text == '{"n": 1, "expand_hint": "tool(store_id=' and (renamed, cut) == (1, 0) and bare.left(text) == 1
     assert bare.left("a stool (red), an lcm_grep and expand for details") == 2
+
+
+@pytest.mark.parametrize("before", ["\n", "\t", "\r", "\u2014", "\u00e9", " ", "("])
+def test_a_tools_name_right_after_an_escape_is_seen(before):
+    """In a tool's JSON answer a line break before a name is written as two signs, the last of them a letter."""
+    for given in (json.dumps({"text": f"First.{before}lcm_expand(store_id=4)"}),
+                  json.dumps({"text": json.dumps({"held": f"First.{before}lcm_expand(store_id=4)"})})):
+        text, renamed, _ = bare.answer(given, "lcm_recall")
+        assert text == given.replace("lcm_expand", "tool") and renamed == 1 and (bare.left(given), bare.left(text)) == (1, 1)
+    assert bare.left("xlcm_grep, my_lcm_grep and a stool(1)") == 0
 
 
 @pytest.fixture
