@@ -68,6 +68,7 @@ class _World:
         monkeypatch.setattr(escalation, "_invoke_summary_llm", model)
         self.messages, self.dag = MessageStore(path), SummaryDAG(path)
         self.config = LCMConfig(database_path=str(path), summary_prompt_version=1)
+        self.config.l3_truncate_tokens = 1  # Short weeks and months are asked for here, not stored as they are.
         self.tables = set(self.names())
 
     def names(self):
@@ -334,6 +335,81 @@ def test_the_longer_limit_stays_out_of_the_retry_and_parking_keys():
         "bb145959955d88483672c07eb75ecee59a5267155a8a500e330d5ce05f699197")
 
 
+def _closed_days(world, monkeypatch, count):
+    """Closed days with one summary each, in a week that hasn't ended. A model call also uses up the time of the pass."""
+    monkeypatch.setattr(rollup_builder, "monotonic", lambda: time.monotonic())
+    RollupStore(world.path).close()  # a bind opens the store before any summary exists
+    world.now = datetime(2026, 11, 7, 12, tzinfo=timezone.utc)
+    days = [MONDAY + timedelta(days=n) for n in range(count)]
+    for day in days:
+        world.node(day)
+    return lambda: [world.row("day", day)["status"] for day in days]
+
+
+def _chain(world, after_compaction=True, guard=None, hermes_home=""):
+    """One pass and the follow-up passes it asks for; returns how many passes ran."""
+    breaker, guard, asked, passes = SummaryCircuitBreaker(), guard or SummarySpendGuard(), [True], 0
+    while asked:
+        asked.clear()
+        run_rollup_maintenance(world.dag, world.config, SCOPE, circuit_breaker=breaker, spend_guard=guard,
+                               after_compaction=after_compaction, continuation=passes > 0,
+                               on_catchup_remaining=lambda: asked.append(True), hermes_home=hermes_home)
+        passes += 1
+        assert passes < 20, "the chain does not end"
+    return passes
+
+
+@pytest.mark.parametrize("seconds", [1, 20])
+def test_a_slow_build_does_not_end_the_work_after_a_compaction(world, monkeypatch, seconds):
+    """A pass looks for work for 5 seconds. A slower build used to end the chain although closed days were waiting."""
+    world.plan, status = [seconds], _closed_days(world, monkeypatch, 5)
+    passes = _chain(world)
+    assert status() == ["ready"] * 5
+    assert len(world.calls) == 5 and passes <= 6
+
+
+def test_a_slow_build_outside_a_compaction_asks_for_no_other_pass(world, monkeypatch):
+    world.plan, status = [20], _closed_days(world, monkeypatch, 3)
+    assert _chain(world, after_compaction=False) == 1
+    assert status().count("ready") == len(world.calls) == 1
+
+
+@pytest.mark.parametrize("gate", ["a number of builds per turn", "one compression call at a time", "the reserve of the spend guard"])
+def test_a_slow_build_after_a_compaction_asks_for_no_other_pass_past_a_gate(world, monkeypatch, tmp_path, gate):
+    world.plan, status, options = [20], _closed_days(world, monkeypatch, 3), {}
+    if gate == "a number of builds per turn":
+        world.config.rollup_builds_per_turn = 1
+        rollup_builder._set_turn_allowance((str(world.path.resolve()), SCOPE), 3)
+    elif gate == "one compression call at a time":  # The setting changes while the first call runs.
+        home = tmp_path / "home"
+        home.mkdir()
+        options["hermes_home"] = str(home)
+        world.between = lambda: (home / "config.yaml").write_text("auxiliary:\n  compression:\n    max_concurrency: 1\n")
+    else:
+        options["guard"] = SummarySpendGuard(max_calls=4)
+    assert _chain(world, **options) == 1
+    assert status().count("ready") == len(world.calls) == 1
+
+
+def test_passes_that_only_look_for_work_end_after_a_compaction(world, monkeypatch):
+    """On a machine so slow that looking uses up a pass's time, one more pass is asked for, not one after the other."""
+    status = _closed_days(world, monkeypatch, 1)
+
+    def slow_look(*args):  # The time runs out while the pass reads the queue, not before.
+        world.advance(6)
+        yield from ()
+
+    monkeypatch.setattr(rollup_builder, "_first_candidates", slow_look)
+    assert _chain(world) == 2
+    assert not world.calls and "ready" not in status()
+
+
+def test_the_work_after_a_compaction_ends_when_the_model_only_hangs(world, monkeypatch):
+    world.plan, status = [10_000], _closed_days(world, monkeypatch, 5)
+    assert _chain(world) <= 3 and len(world.calls) <= 4
+    assert "ready" not in status()
+
+
 def test_two_of_the_longest_calls_fit_into_the_claim():
     assert rollup_store._BUILD_LEASE_SECONDS >= 2 * rollup_builder._AGGREGATE_CALL_SECONDS
 
@@ -384,7 +460,7 @@ def test_the_rebuild_command_uses_the_same_limits_and_help_names_them(world):
     line = next(li for li in handle_lcm_command("help", engine).splitlines() if "/lcm rollups rebuild" in li)
     assert "a period can take minutes, sometimes much longer" in line
     first = LCMConfig(rollup_from_first_level=True)
-    assert rollup_builder.longest_build_seconds("day", first) == 4 * 60
+    assert rollup_builder.longest_build_seconds("day", first) == 6 * 60
     assert rollup_builder.longest_build_seconds("week", first) == 20 * 60
     first.summary_fallback_models = ["second"]
     assert rollup_builder.longest_build_seconds("month", first) == 40 * 60
@@ -393,7 +469,7 @@ def test_the_rebuild_command_uses_the_same_limits_and_help_names_them(world):
 
 @pytest.mark.parametrize("opened", [True, False], ids=["opened", "no tables yet"])
 @pytest.mark.parametrize(("store", "kind", "minutes"), [
-    ("new", "day", 4), ("new", "week", 20), ("new", "month", 20), ("new", "all", 20), ("old", "week", 4), ("old", "all", 4),
+    ("new", "day", 6), ("new", "week", 20), ("new", "month", 20), ("new", "all", 20), ("old", "week", 4), ("old", "all", 4),
 ])
 def test_the_one_slot_warning_names_the_time_for_this_store(world, monkeypatch, tmp_path, store, kind, minutes, opened):
     if store == "old":
@@ -466,7 +542,7 @@ def test_a_long_week_build_holds_up_no_compaction(tmp_path, monkeypatch, slots):
     store = RollupStore(engine._dag.db_path)
     config = store.resolve_first_level(engine._config)
     assert config.rollup_from_first_level is True  # the engine's own new store
-    assert build_day(store, engine._dag, config, SCOPE, monday, summarizer=lambda *a, **k: ("Day account. " * 60, 1))
+    assert build_day(store, engine._dag, config, SCOPE, monday, summarizer=lambda *a, **k: ("Day account. " * 300, 1))
     store.seed_missing([("week", monday.isoformat(), SCOPE)])
     store.close()
     monkeypatch.setattr(escalation, "_invoke_summary_llm", model)
