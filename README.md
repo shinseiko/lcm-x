@@ -62,6 +62,8 @@ thing: it reads a Hermes profile's store from Claude Code.
 
 > Bounded context, unbounded memory. Nothing is ever lost.
 
+That is [the promise](VISION.md#the-promise). We are not there yet: the same page names the ways a message can still be lost today.
+
 Two opt-ins discard content by design: durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) and message ignore patterns (`LCM_IGNORE_MESSAGE_PATTERNS`); the operator's `/lcm doctor clean apply` deletes on purpose (off by default, takes a backup first). Sessions matched by `LCM_IGNORE_SESSION_PATTERNS` or `LCM_STATELESS_SESSION_PATTERNS` (both empty by default) are not stored at all.
 
 <!-- results-highlights:start -->
@@ -83,8 +85,8 @@ Configuration, evidence and disclosures: [benchmarks/RESULTS.md](benchmarks/RESU
 LCM-X replaces one-shot active-context compression with a SQLite-backed,
 DAG-based context engine. It keeps the live prompt bounded, preserves raw
 messages, and gives the agent tools to recover exact detail after compaction.
-[The promise](VISION.md#the-promise) says exactly what "nothing is ever lost" covers; known
-exceptions are bugs against it, listed in the latest release's
+[The promise](VISION.md#the-promise) says exactly what "nothing is ever lost" covers and where
+we are not there yet; known exceptions are bugs against it, listed in the latest release's
 [Known issues](https://github.com/electricsheephq/lcm-x/releases/latest).
 
 The project name is **LCM-X**. From v0.24.0 the plugin is named
@@ -147,8 +149,7 @@ LCM-X instead:
 5. **Provides recall tools** so agents can search, inspect, and expand compacted
    material without flooding the main prompt.
 
-Nothing is lost in normal operation. Raw messages stay recoverable in bounded
-pages, summaries retain source lineage, and oversized externalized payloads keep
+Raw messages stay recoverable in bounded pages, summaries retain source lineage, and oversized externalized payloads keep
 stable refs for later expansion.
 Two opt-ins discard content by design: durable sensitive-pattern redaction (`LCM_SENSITIVE_PATTERNS_ENABLED`) and message ignore patterns (`LCM_IGNORE_MESSAGE_PATTERNS`); the operator's `/lcm doctor clean apply` deletes on purpose (off by default, takes a backup first). Sessions matched by `LCM_IGNORE_SESSION_PATTERNS` or `LCM_STATELESS_SESSION_PATTERNS` (both empty by default) are not stored at all.
 
@@ -267,6 +268,7 @@ claim that Hermes core has no persisted record of pre-compression history.
 
 - Hermes Agent 1.0.3 or later (`requires_hermes` in `plugin.yaml`); on an older Hermes, stay on LCM-X v0.32.x
 - Not supported: Hermes' opt-in Codex app-server runtime (`model.openai_runtime: codex_app_server`, or `model.api_mode: codex_app_server`). Codex and GPT models work with LCM-X in Hermes' default runtime: unset `model.openai_runtime` or set it to `auto`, set `model.api_mode` to another mode or unset it, then start a new session ([#3653](https://github.com/electricsheephq/lcm-x/issues/3653))
+- On a Codex sign-in, Hermes also asks OpenAI to compact the chat, a little before LCM-X would. LCM-X takes that request out of its own chats. Leave `compression.codex_responses_native` in Hermes' `config.yaml` at `auto` or set it to `false`; with `true`, LCM-X makes almost no summaries on such a sign-in ([#1068](https://github.com/electricsheephq/lcm-x/issues/1068))
 - Python 3.11+
 - No required third-party runtime dependencies
 
@@ -549,7 +551,8 @@ The catalog build follows the plugin-catalog admission rules: no self-updater
 `register()` can register (`pre_llm_call`, `pre_api_request`, `post_api_request`,
 `post_llm_call`, `subagent_start` and `subagent_stop`, all through
 `ctx.register_hook`; `post_api_request` only when the turn-start defer gate is
-set with `LCM_TURN_START_DEFER_CEILING`). On Hermes 1.0.3, Hermes 1.0.5, Hermes 1.0.7, Hermes 1.0.8 and the
+set with `LCM_TURN_START_DEFER_CEILING`), and `provides_middleware` lists
+`llm_request`. On Hermes 1.0.3, Hermes 1.0.5, Hermes 1.0.7, Hermes 1.0.8 and the
 pinned upstream main, the install scanner's verdict is `safe`. Its medium-or-higher findings in
 plugin code are the committed baseline in `tests/fixtures/catalog-scanner-findings.json`:
 `python_subprocess` (medium) in `inactive_record.py` and `runtime_identity.py`.
@@ -830,7 +833,7 @@ describes index fallback and timestamp handling.
 | `LCM_SUMMARY_COVERAGE_LINE_LEGACY` | `false` | Show a `Covers:` line in the prompt for a summary that lacks one. The range comes from the summary's stored source messages in `LCM_SUMMARY_TIME_ZONE`. Environment only. |
 | `LCM_SUMMARY_CITATION_DATES` | `false` | In a new summary that covers more than one local day, write the day beside a cited message number where the line shows no date: `(#12 on 12-04)`. It needs `LCM_SUMMARY_COVERAGE_LINE=true`, `LCM_SUMMARY_INPUT_STAMPS=true` and prompt version `4` or `5`. Existing summaries keep their text. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. |
 | `LCM_SUMMARY_TIME_ZONE` | `UTC` | IANA display time zone for stamps, the prompt date and coverage lines. An unknown or unavailable zone falls back to UTC with a config warning. Environment only. LCM-X ignores YAML entries for this setting and reports a warning in `/lcm status`. With `LCM_LOCAL_DAYS` on, it also sets the days of the rollups and `lcm_recent`, and a change rebuilds the rollups. |
-| `LCM_LOCAL_DAYS` | `false` | With it on, the days, weeks and months of the rollups and of `lcm_recent` are those of `LCM_SUMMARY_TIME_ZONE` instead of UTC, and `lcm_recent` names the zone in `time_zone`. The store notes the zone its rollups were built for. After a change of zone, or of this setting, the next maintenance pass marks every rollup stale and rebuilds them, about one model call for each period with content; until then `lcm_recent` answers from summaries. One store has one zone. Environment only. |
+| `LCM_LOCAL_DAYS` | `false` | With it on, the days, weeks and months of the rollups and of `lcm_recent` are those of `LCM_SUMMARY_TIME_ZONE` instead of UTC, and `lcm_recent` names the zone in `time_zone`. The store notes the zone its rollups were built for. After a change of zone, or of this setting, the next maintenance pass marks every rollup stale and rebuilds them (except where Hermes allows [one compression call at a time](docs/operator-guide.md#rollups-one-compression-call)), about one model call for each period with content; until then `lcm_recent` answers from summaries. One store has one zone. Environment only. |
 | `LCM_NATIVE_RECOVERY` | `false` | removed in v0.25.0; ignored if set (`true` logs one WARNING each time the plugin loads) |
 | `LCM_SURVIVAL_FIT` | `true` | When compaction cannot bring the returned list under the model window (a publication failure, a sweep deadline, a lock), drop the oldest whole user turns from live context until it fits; an oversized newest turn gets a bounded projection. After the provider has rejected a request, finished tool steps of the newest turn can leave it too, oldest first. Nothing is deleted: the rows stay stored and reachable with `lcm_grep` / `lcm_load_session`. Logs `LCM survival fit applied`, warns the user once, and `/lcm doctor` reports `survival_fit` as history without changing its status. The `lcm_doctor` tool returns it in the top-level `survival_fit` field, or null when no fit is recorded |
 | `LCM_SURVIVAL_RESERVE` | `0.15` | Share of the model window the survival fit keeps free for the response and host overhead (the fit target is window x (1 - reserve), minus the observed host overhead) |
