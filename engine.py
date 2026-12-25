@@ -149,7 +149,7 @@ from .runtime_identity import (
     _plugin_metadata,
 )
 from .embedding_maintenance import (
-    retire_local_model_prepare, run_incremental_embedding_pass,
+    note_companion_hint, retire_local_model_prepare, run_incremental_embedding_pass, with_companion_hint,
 )
 from .rollup_builder import (
     initialize_rollup_invalidation_outbox,
@@ -387,6 +387,7 @@ _AUTO_FOCUS_MAX_CHARS = 700
 # default); lay out auto-focus so the newest turn fits inside that window (#613).
 _AUTO_FOCUS_PROMPT_MAX_CHARS = 160
 
+_SUMMARY_NODE_NAME_RE = re.compile(r"\[(?:Recent|Session Arc|Durable|Depth-\d+) Summary \(d\d+, node (\d+)\)\]")
 _PRESERVED_TODO_CONTEXT_PREFIX = "[Your active task list was preserved across context compression]"
 
 # #608: after a sweep that spent its budget before the first leaf, the threshold answer is no for the hold
@@ -1362,6 +1363,7 @@ class LCMEngine(
         self._session_owner_backoff: tuple[str, str, str, frozenset[int]] | None = None
         self._session_owner_warning_keys: set[tuple[str, str]] = set()
         self._survival_overhead_observation = None  # #1012 F4: (bound conversation key, largest overhead)
+        self._largest_fresh_tail = ("", 0, 0)  # #2854: (conversation id, tokens, tokens a turn)
         self._survival_pass_observed = False  # #1107: this compress() recorded the host's figure for its own list
         self._last_survival_fit: Optional[Dict[str, Any]] = None
         self._survival_fit_pending_warning: Optional[tuple[str, str]] = None  # (conversation key, text)
@@ -1868,6 +1870,7 @@ class LCMEngine(
         # R6-4: survival-fit warnings belong to the store they were raised on.
         self._survival_fit_pending_warning, self._survival_fit_warned = None, set()
         self._survival_overhead_observation = None  # #1012 F4: an overhead peak never crosses profile homes
+        self._largest_fresh_tail = ("", 0, 0)
         self._pending_after_pass_prompt = None
         self.__dict__.pop("_retained_stop_backoffs", None)  # #2815: retained-stop holds never cross homes
         self.emit_automatic_compaction_status = False
@@ -2416,6 +2419,8 @@ class LCMEngine(
             return
         prompt_tokens = int(usage.get("prompt_tokens", 0) or 0)
         self.last_prompt_tokens = prompt_tokens
+        if 0 < prompt_tokens < (self.threshold_tokens or 0):
+            self._passes_over_threshold = 0  # #3448: below it no pass is needed
         # With a shared engine, a side channel's main-path response can fill this, as with the flags below.
         pending = self._pending_after_pass_prompt
         if pending is not None and prompt_tokens > 0:
@@ -3178,11 +3183,17 @@ class LCMEngine(
         except Exception:
             logger.debug("LCM background leaf preparation enqueue failed", exc_info=True)
 
+    def note_turn_started(self) -> None:
+        """#3448: the host counts its compactions per turn. A turn that ended in an error reached no turn-end call."""
+        if not self._bypasses_lcm_context_management():
+            self._passes_over_threshold = 0
+
     def note_turn_complete(self) -> None:
         """#597/#922/#904: end turn-paced holds at the end of a foreground turn of this engine (never a
         bypassed auxiliary/stateless call); cheap, fail-soft host notification."""
         try:
             if not self._bypasses_lcm_context_management():
+                self._passes_over_threshold = 0
                 self._turn_start_defer_mid_turn_id = None
                 self._end_turn_start_defer_episode()
             if (self._sweep_budget_hold_turn_paced and (strike := self._hung_summary_strike) is not None
@@ -3536,6 +3547,7 @@ class LCMEngine(
                 leaf_prep._LEAF_PREP.mark_turn(self._session_id, str(meta.get("turn_id") or ""))
             # Stopped turns can skip post_llm_call and stopped-tail ingest.
             if not self._bypasses_lcm_context_management():
+                self._passes_over_threshold = 0
                 self._turn_start_defer_mid_turn_id = None
                 self._end_turn_start_defer_episode()
             super().on_turn_complete(messages, usage=usage, **meta)
@@ -3779,6 +3791,7 @@ class LCMEngine(
                 )
                 self._ingest_messages(messages, **({"host_pairs": host_pairs} if host_pairs else {}))
                 self._record_ingest_success()
+                note_companion_hint(self._store)
                 self._clear_foreground_rebind_candidate_if_bound_session_confirmed()
                 logger.debug(
                     "Per-turn ingest OK: session=%s msgs=%d cursor=%d",
@@ -6077,6 +6090,7 @@ class LCMEngine(
         if boundary_reason != "compression" or (
                 kwargs.get("conversation_id") and kwargs["conversation_id"] != self._conversation_id):
             self._recovery_streak = None  # #3448: a helper chat's start, above, leaves the count alone
+            self._passes_over_threshold = 0
         start_platform = str(kwargs.get("platform") or "")
         side_channel_rebind = self._session_id_matches_lcm_bypass_filters(
             session_id,
@@ -7398,6 +7412,8 @@ class LCMEngine(
                 "later_statements", "min_sessions", "session_hints", "recall_guidance", "recency_floor",
                 "require_summary_leads", "exact_rerun",
             }}
+            if name == "lcm_recall" and messages and not native_compaction.holds_item(messages):
+                tool_kwargs["live_messages"] = messages
             # Native and registered agent calls share this dispatch. Internal
             # recall through dispatch explicitly pins summary event time off.
             recall_timing = (
@@ -7411,6 +7427,8 @@ class LCMEngine(
                     self._ensure_storage()
                 with recall_timing:
                     result = handler(tool_args, engine=self, **tool_kwargs)
+                if name == "lcm_recall" and "summary_event_time" not in tool_kwargs:
+                    result = with_companion_hint(self, result)
             except StoreOwnerRefused as exc:
                 return json.dumps({"error": str(exc)})
             except sqlite3.DatabaseError as exc:
@@ -8436,12 +8454,38 @@ class LCMEngine(
             return True
         if "[Expand for details:" not in content:
             return False
-        return bool(
-            re.search(
-                r"\[(?:Recent|Session Arc|Durable|Depth-\d+) Summary \(d\d+, node \d+\)\]",
-                content,
-            )
-        )
+        return bool(_SUMMARY_NODE_NAME_RE.search(content))
+
+    def _is_regenerated_context_message(self, msg: Dict[str, Any]) -> bool:
+        """Whether a compaction may take a scaffold-shaped row out of the list, because the assembly writes it again (#3809).
+
+        The assembly writes this session's summaries only. The block of another chat, which Hermes' ``/branch`` copies with
+        the compacted list, is content here. The shape alone stays the test for provenance and for what older readers recompute.
+        """
+        if not self._is_replayed_context_scaffold_message(msg):
+            return False
+        text = normalize_content_value(msg.get("content")) or ""  # as stored: a message with a picture is JSON there
+        content = text.lstrip()
+        if not self._session_id or msg.get("role") == "system" or "[Expand for details:" not in content or (
+                content.startswith(_PRESERVED_TODO_CONTEXT_PREFIX)):
+            return True  # without a session nothing tells whose summary it is
+        header, objective = self._LCM_SUMMARY_PART_HEADER_RE, _PRESERVED_OBJECTIVE_CONTEXT_PREFIX + "\n"
+        parts = [cut.end() for cut in re.finditer(r"(?:\A|\n\n---\n\n)(?=\[)", content) if header.match(content, cut.end())]
+        if not parts and content.startswith(objective):
+            return True
+        # An own block can quote a foreign one: its bytes prove it. An objective stands before its summaries.
+        if any(self._verified_lcm_summary_prefix_end(content[start:]) == len(content) - start
+               for start in parts if start == 0 or content.startswith(objective)):
+            return True
+        named = [header.match(content, start).group(2) for start in parts] or _SUMMARY_NODE_NAME_RE.findall(content)
+        nodes = [self._dag.get_node(int(node_id)) if len(node_id) < 19 else None for node_id in named]  # SQLite's range
+        sessions = {node.session_id for node in nodes if node is not None} - {self._session_id}
+        if sessions and not sessions <= set(self._rotation_predecessor_session_ids(self._session_id)):
+            # This session's own request may quote such a block; the row that preserves it is still generated.
+            return content.startswith(objective) and self._is_literal_user_text(content[len(objective):], None)
+        # Deleted nodes prove nothing: only a row that is stored can go into a summary (#255).
+        return None not in nodes or not self._store.find_session_rows_by_content(
+            self._session_id, str(msg.get("role") or ""), text, (1 << 63) - 1, limit=1)
 
     def _restore_ingest_payload_placeholders_in_value(self, value: Any, *, session_id: str, hermes_home=None) -> Any:
         if isinstance(value, dict):
@@ -12672,7 +12716,20 @@ class LCMEngine(
                 return nodes[: min(fanin, len(nodes))]
         return []
 
-    def _summary_sweep_target_tokens(self) -> int:
+    def _largest_fresh_tail_tokens(self, messages=None) -> tuple[int, int]:
+        """#2854: the largest fresh tail this chat's compactions met and the largest size of a turn (tokens of a tail
+        divided by the person's messages in it), 0 before the first. The size of the newest messages changes from turn to
+        turn; with the largest one the summary target does not go back and forth with it."""
+        chat, tail, turn = getattr(self, "_largest_fresh_tail", ("", 0, 0))
+        tail, turn = (tail, turn) if chat == self._conversation_id else (0, 0)
+        if messages:
+            fresh = self._fresh_tail_boundary(messages)
+            asked = sum(row.get("role") == "user" for row in messages[fresh.start:])
+            tail, turn = max(tail, fresh.tokens), max(turn, fresh.tokens // max(1, asked))
+            self._largest_fresh_tail = (self._conversation_id, tail, turn)
+        return tail, turn
+
+    def _summary_sweep_target_tokens(self, messages=None) -> int:
         target = int(self._config.summary_prefix_target_tokens)
         if target <= 0:
             if self._config.summary_prefix_target_ratio > 0 and self.context_length > 0:
@@ -12682,6 +12739,16 @@ class LCMEngine(
                 if self.threshold_tokens > 0:
                     # Keep a small window's summary prefix from filling the threshold (rc3).
                     target = min(target, int(self.threshold_tokens * compaction._DEFAULT_SWEEP_TARGET_THRESHOLD_SHARE))
+                    # #2854: a fixed load (system prompt, tools) over half the threshold can leave less room than these
+                    # summaries and the fresh tail need. A quarter of that room, at least a twelfth of the threshold, is
+                    # the target then, but only if the tail and two more turns fit beside it: a compaction can cost a merge
+                    # then, and pays for it only by the turns that need none.
+                    seen = getattr(self, "_survival_overhead_observation", None)
+                    if seen and seen[0] == self._conversation_id and self.threshold_tokens // 2 < seen[1]:
+                        room, (tail, turn) = self.threshold_tokens - seen[1], self._largest_fresh_tail_tokens(messages)
+                        less = max(int(room * compaction._DEFAULT_SWEEP_TARGET_THRESHOLD_SHARE), self.threshold_tokens // 12)
+                        if tail and tail + less + 2 * turn <= room < tail + target:
+                            target = less
         return max(1, target)
 
     def _run_threshold_sweep_condensation(
@@ -13110,6 +13177,8 @@ class LCMEngine(
                 delivery_unit="hits",
                 delivery_order="score", adjacent_reply=False, later_statements=0, min_sessions=0, session_hints=False, recall_guidance="v1", recency_floor=0.5,
                 snippet_window_hits=0, extra_entries=0,
+                # The block has a fixed budget: a filled piece (#2224) would leave room for fewer memories.
+                fill_snippets=False,
                 summary_event_time=False,
             )
             payload = json.loads(raw)
