@@ -718,6 +718,28 @@ clears the marker and only `--retry-uncertain` resends uncertain rows.
 Recall uses a keyed metadata
 lookup, without counting corpus rows; coverage enums still describe the kNN scan.
 
+While FastEmbed still builds its index, recall uses the finished part together
+with the word search, as soon as a pass has noted how far that part reaches.
+`include='summaries'` uses words only until the index of the summaries is
+complete; it does not wait for the messages. While more
+than 200 messages are missing, or more than are indexed, the answer begins with `indexed`: `search by meaning covers 12,400 of 50,000 messages so far`.
+It counts the stored messages of the part that has no gap, from its oldest to its
+newest one, tool results included: with the default content policy those have no
+vectors, also in a complete index, and are found by their words. A message that the model fails on every time
+holds that part where it is. In that state the page the word search alone
+would give stands, and its last quarter (2 of 8 places) goes to the messages
+closest in meaning that are not among its first three quarters. The reason: a
+message without a vector can be found by its words only, and the usual order would
+push it off the page. With fewer
+missing only `degraded_reason` says so, and the usual order stands, except that missing messages that the word search
+alone would show stay on the page: those of the current conversation that the agent no longer has in view on up to half
+of it, those of other conversations on up to a quarter (2 of 8 places). With a complete
+index nothing about the answers changes. A backlog whose record names no
+range yet (written by an earlier version) leaves recall to the words until the
+next pass, and so does a count that takes more than a quarter of the time. With
+`LCM_EMBED_CONTENT_POLICY=full` no range is proven, so recall uses words only
+until the index is complete.
+
 `lcm_status.embeddings` is `{"enabled": false}` when embeddings are off.
 When enabled, it includes an entry for each active `summary` or `chunk` profile,
 with `provider`, `model`, `catchup`, and `behind`. `catchup` is the recorded
@@ -727,7 +749,10 @@ wrong field types. `behind` is the same backlog estimate string as in
 `/lcm status`. It reads `"unknown"` when the estimate is unavailable, the
 estimate exceeds the status tool's per-profile time bound, or the in-flight
 count cannot be read. An unreadable profile can appear as
-`{"behind": "unknown"}` alone.
+`{"behind": "unknown"}` alone. `held_chunks` is present only while this process's
+automatic passes hold chunks after a rejected request. It gives their number, when the
+first is tried again, and the manual command that skips the wait, as
+`embedding_held_chunks` does in `/lcm status`.
 
 ### Privacy-policy errors are not a degrade
 
@@ -857,7 +882,17 @@ If uncovered messages were left out and `uncovered.load_rest` is missing, ask
 room, or because the lookup failed or ran out of time.
 Replayed rows are also listed on the day of their trusted host time. These bounds
 use the same trusted host time or stored-time fallback as `lcm_load_session`.
-Proven head copies may be omitted by `lcm_load_session`.
+A stored row can carry LCM-X's own summary in front of the person's words. If
+LCM-X marked the row as a possible copy when it stored it, the summary matches one
+stored for this chat, or for a chat that it continues, letter by letter, and a
+blank line or nothing follows, `lcm_load_session` shows the row without it: its
+content starts with `[summary taken off]`, and `content_offset` says where the
+words begin in the stored row. Such a row is left out if nothing stands behind the
+summary, or if an earlier message of the user in the same list and conversation
+has the same words and host time. In doubt it stays.
+`lcm_expand(store_id=...)` opens such a row in the same form, a left-out one too.
+Every other row is shown as it is stored. If it begins with a summary of LCM-X,
+that summary is not the person's words.
 A `partial` entry gives a lower bound on the range to read in a sampled or
 uncertain section. `load_rest_more_sessions` counts additional sessions without
 a named call. That count is also a lower bound for a partial section.
