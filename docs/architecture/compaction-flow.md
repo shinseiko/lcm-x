@@ -85,29 +85,51 @@ the file marks their form. It reads unmarked media files as text unless the
 text has the form of a saved list or object. Then it stops before the row
 and lets a later compaction read the live message. It also stops before a
 row whose media or tool file cannot be read.
+It avoids ending a chunk between a call and a result that was stored only after a
+later message: the host's list has that result at its call, and such a chunk would be
+refused. A call that never gets its result holds nothing back.
 
 For saved tool text, the worker and the turn keep a preview of the beginning
 and end. Saved previews take at most an eighth of the active leaf input budget
-together, newest first. On a larger first try for messages that the chat no
+together. On a larger first try for messages that the chat no
 longer shows, the turn's previews take only the room still free under that
 try's budget, because the try is sized to the time left and the window. The turn counts that try's whole text again
-before sending it, and sends it without previews if they would take it over that budget. A try in the turn that
+before sending it. If the previews would take it over that budget, it fills in whole ones, newest first, up to the first that doesn't fit, and if that is too much as well, none. A try in the turn that
 follows a failed one shows no previews; the worker keeps its previews on such a try. In the
 turn a source of up to twice the summary asked for, or twice
 `LCM_L3_TRUNCATE_TOKENS` if that is more (4,000 tokens by default), gets none,
-because a summary must be shorter than its source. The turn stops reading at
-the first preview that does not fit, so it can omit a smaller, older one. It
+because a summary must be shorter than its source. If the previews of a source don't
+fit into that room together, the turn shares it equally: each keeps its start and its
+end (`share_previews`), down to about 100 characters. If even that doesn't fit, some
+of the oldest get none, in mixed scripts also when shorter ones would have fitted. To know that, it reads the files of all of them. It
 leaves the placeholder in place when the file is missing or invalid, and for a
 saved list or object. The turn can tell from the ends of a saved file that it
 holds a list or object and skip reading the whole file. A saved list or
 object recognised this way gets no excerpt in the turn, even when it does not
 decode back to its saved form; the worker still shows one. The preview room
-such an excerpt used goes to older saved text. The worker reads a
+such an excerpt used goes to the other saved texts. The worker reads a
 large raw text from its file and keeps the placeholder when the file is missing.
 A turn shows a user's large text as
 its placeholder until the engine restarts, so the worker can read more of it
 than that turn. Both cut it to the chunk limit, and a long reply beside it can
 be cut too.
+
+The worker counts a saved result by its placeholder, so one of its chunks can hold
+many more of them than a chunk of the turn. Beyond the eighth, their previews take
+the room that messages leave free in the chunk, and the chunk ends where both are
+used up (`chunk_end` in `leaf_prep.py`). It ends early only at a boundary with at
+least twice the summary asked for in front of it, because a summary must be shorter
+than its source. Without such a boundary a chunk that starts at the same message ends
+where it would without previews. Previews that don't fit share the room equally, and
+each keeps its start and its end (`share_previews`), down to about 100 characters. In
+all chats played with up to 100 large results at the default chunk size, each was read.
+With very small chunks or many calls in one message some can still be missing: of 100
+calls in one message at a chunk of 8,000 tokens, 54. A try after a refused one keeps to
+the eighth, so it can lose some too. The room is planned from the sizes of the
+messages: labels and call wrappers come on top.
+
+A prepared chunk can still be very short or end between two questions sent in a row
+(`leaf_host_unit_end`). Then it is refused and made again, as before.
 
 When both `LCM_BACKGROUND_LEAF_PREP_ENABLED` and
 `LCM_BACKGROUND_MERGE_PREP_ENABLED` are on, turn ends that already enqueue a
@@ -152,6 +174,13 @@ sources all stand and are in no other merge. The session and the database
 generation must be the same as at the start of the job. Text, order, model and
 settings are checked before use, as for every prepared leaf and merge. The job
 then ends, and the next turn's job starts from the new frontier.
+
+If a prepared leaf is refused behind others that were used, an automatic sweep makes
+one leaf there itself, usually up to the end of the refused one, even if the prompt is
+low enough already (`_refused_piece_ahead`). This needs prepared merges and a depth
+target. Otherwise the background would prepare the same leaf again, and the next sweep
+would start with it and lose everything behind it. After `/undo` that can still happen.
+A typed `/compress` makes no call for it and leaves the place to the next compaction.
 
 Nothing that happens in another chat ends a job for good. A turn in any chat
 stops the calls; the job waits for its end and goes on where it stopped

@@ -1961,7 +1961,11 @@ What the main knobs do:
   plugin cannot interrupt a step that is already running (a store step, the
   host's stream read between two chunks, assembly, the fit), so a compaction can
   still end past the hard bound; the INFO line `LCM compaction stop:` gives the
-  reason, the leaves and the seconds before, during and after the calls. With
+  reason, the leaves and the seconds before, during and after the calls. When merges or
+  prepared leaves were involved, a line `LCM compaction work:` follows: `merges_made` in
+  this compaction, `merges_ready` from the background, `pieces_used` and
+  `pieces_refused` of the prepared leaves, `calls` of the model while waiting, and
+  `summary_tokens` in the prompt afterwards. With
   `reason=error`, a trailing `failure=` field names the cause when known, such as
   `publication_invariant_conflict` or `exception:RuntimeError` (one token). A call
   cut by the budget is not a summary-route failure, and a compaction uses one
@@ -2224,6 +2228,17 @@ the target and the backlog rows left. On error stops, `reason=error` stays uncha
 and a trailing `failure=` field names the known cause (#1180). Recovery attempts, forced overflow and calls
 below the threshold never take this exit; when the cuts miss the target the
 compaction runs as before.
+
+When the summary then fails and the list is over the limit of the survival fit, the fit takes the aged-tier stubs before
+it drops any message. If they bring the list under that limit, nothing is dropped. Otherwise the drop starts from the
+list with the stubs. In the first compaction of a turn, while the list without the stubs is under the model window minus
+its 15 % reserve, only turns that a summary covers may leave, as before. If nothing can leave, the stubs alone are
+returned when the list is then under the threshold and more than 5 % smaller (Hermes calls less no progress); if not,
+the fit works on the list without the stubs, except that the last shortening of one very long turn above that reserve
+starts from the list with them. `last_survival_fit` in `lcm_status`
+shows `dropped_rows: 0` and the number of `references` when stubs alone were returned. A recovery attempt after the
+provider's own "too long" error, a compaction that failed with an exception and a summary that could not be saved fit the
+list as before.
 
 A published retained-occurrence escape logs one WARNING per pass naming the stored rows and the host/store order mismatch (#1162). The stop line adds `escaped=store_id:<id>,role:<role>,kind:<shown|mapped>,n:<count>` for published escapes only. The host copies stay live and the source rows stay stored; a failed summary emits neither this WARNING nor the token.
 

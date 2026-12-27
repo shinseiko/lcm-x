@@ -76,6 +76,7 @@ from .escalation import (
     summarize_with_escalation,
     summary_route_available,
     verbatim_source,
+    work_of,
 )
 from .externalize import (
     _build_externalized_placeholder,
@@ -185,11 +186,11 @@ from . import aux_session as _aux_session
 from .aux_session import _DELEGATE_SOURCE, AuxiliarySessionMixin, DelegateChildMixin, drain_live_child_stores
 from .placeholder_ledger import PlaceholderLedgerMixin
 from .reconcile import _COMPACTION_COMMIT_PROOF_METADATA_PREFIX, ReconcileMixin, _PRESERVED_OBJECTIVE_CONTEXT_PREFIX
-from .reconcile import _HERMES_PRUNED_TOOL_PLACEHOLDER, _emission_identity, _strip_volatile_host_scaffolding
+from .reconcile import _HERMES_PRUNED_TOOL_PLACEHOLDER, _QUOTED_MARKS_AS_FILES, _emission_identity, _strip_volatile_host_scaffolding
 from .reconcile import _hermes_salvage_protected_positions
 from .reconcile import (
     _OOB_MESSAGE_BLOCK_MARKER, _commit_proof_identity_digest, _emitted_user_replay_digest,
-    _has_lossy_redacted_identity, _host_row_key, _merge_append_cut, _proof_user_identity, SessionRebound,
+    _clock, _has_lossy_redacted_identity, _host_row_key, _merge_append_cut, _proof_user_identity, SessionRebound,
 )
 from . import compaction
 from .compaction import (
@@ -199,7 +200,9 @@ from .stuck_window import load_keys as load_stuck_window_keys
 from . import leaf_prep, native_compaction
 from .compaction_request import CompactionRequest
 from .compress_run import CompressRun
-from .identity_anchor import IdentityAnchorMixin, _ROTATION_LINEAGE_UNRECORDED, _raw_remainder, _trip_key
+from .identity_anchor import (
+    IdentityAnchorMixin, _ROTATION_LINEAGE_UNRECORDED, _host_media_shown, _raw_remainder, _trip_key,
+)
 from .host_uid import HostUidShadowMixin, _uid_recognition_pass, _valid_uid
 from .host_row_recovery import HostPersistenceReader, HostRowRecoveryMixin
 from .unended_catchup import UnendedCatchupMixin
@@ -640,6 +643,7 @@ def _serialize_leaf_input(
     stamps: Sequence[Stamp | None] | None = None,
     saved_tool_payloads: Optional[Dict[int, Optional[str]]] = None,
     previews: bool = True,
+    saved_preview_tokens: Optional[int] = None,
 ) -> Tuple[str, bool]:
     """Serialize messages into labeled text for the summarizer.
 
@@ -648,7 +652,8 @@ def _serialize_leaf_input(
     Stamps align with the original messages, including skipped rows. The leaf selectors charge
     labels separately from the body clip budget.
     Background preparation restores saved media before choosing a chunk.
-    ``externalize_write=False`` previews saved tool results without writing payload files.
+    ``externalize_write=False`` previews saved tool results without writing payload files, in ``saved_preview_tokens``
+    or an eighth of the budget.
     """
     parts: List[List[Any]] = []  # role label, body index, optional saved-preview index or tool-call block
     texts: List[str] = []
@@ -833,13 +838,17 @@ def _serialize_leaf_input(
         return min(left, max(0, budget - base)) if larger_try else left
 
     shown = bool(pending) and previews  # #3516: a try after a failed one goes without them, as main sends none
-    clipped_texts = clip_to_budget(
-        texts, budget, kinds,
-        preview_room=preview_room if shown else None, read_preview=read_preview if shown else None,
-    )
-    if shown and larger_try and count_rendered(clipped_texts) > budget:
+    for share in (True, False):
+        clipped_texts = clip_to_budget(
+            texts, budget, kinds, share=share,
+            preview_room=preview_room if shown else (lambda *_: saved_preview_tokens) if saved_preview_tokens else None,
+            read_preview=read_preview if shown else None,
+        )
         # #3516: previews are counted one by one, but a larger try must fit its budget as one text (the offline counter
-        # does not add up across scripts), so a larger try that the previews take over its budget goes without them.
+        # does not add up across scripts). If the shared ones take it over, it gets the newest whole, then none (#4000).
+        if not (over := shown and larger_try and count_rendered(clipped_texts) > budget):
+            break
+    if over:
         clipped_texts = clip_to_budget(texts, budget, kinds)
     if unavailable:
         logger.debug("Saved tool previews unavailable for %d rows", unavailable)
@@ -3586,8 +3595,11 @@ class LCMEngine(
                 as_read, _pairs = active_engine._with_send_times_as_stored(messages)  # #3774: `cached` holds the rows as read
                 if (active_engine._ingest_cursor <= 0 or active_engine._pending_reset_session_id
                         or active_engine._ingest_cursor_needs_reconcile or cached is None
-                        or cached != [active_engine._message_replay_identity(message, strip_carrier=False)
-                                      for message in as_read[:len(cached)]]):
+                        or len(as_read) < len(cached) or any(  # a picture may stand there in its saved form by now
+                            was != now and ((was[0], was[2:]) != (now[0], now[2:])
+                                            or not _host_media_shown(was[1], now[1], _clock(message)))
+                            for was, now, message in ((was, active_engine._message_replay_identity(message, strip_carrier=False), message)
+                                                      for was, message in zip(cached, as_read)))):
                     # Check under the lease: a reset/rebind may have won admission.
                     logger.debug("LCM stopped-turn ownership unproven; defer to completed-turn catch-up")
                     return
@@ -8790,7 +8802,13 @@ class LCMEngine(
         if not target:
             return {}
         result, matched = {}, 0
-        projection, identities = self._occurrence_replay_identities(messages[:cursor], proof, restore_objective=True)
+        # In the reading in which the walk proved these digests.
+        known = getattr(self, "_proof_read_with_marks_as_files", None)
+        reading = _QUOTED_MARKS_AS_FILES.set(known is not None and proof.get("created_at") == known)
+        try:
+            projection, identities = self._occurrence_replay_identities(messages[:cursor], proof, restore_objective=True)
+        finally:
+            _QUOTED_MARKS_AS_FILES.reset(reading)
         for index, identity in enumerate(identities):
             if identity is None:
                 continue
@@ -10621,6 +10639,7 @@ class LCMEngine(
         provisional_tool_rewind: set[int] = set()
         if self._ingest_cursor_needs_reconcile:
             reconcile_messages = self._cold_reader_replay_messages(messages, replay_messages, ignored_original_messages)
+            self._identity_anchor_note_media(messages)
 
             @lru_cache(maxsize=1)
             def ingest_drop_decisions() -> list[bool]:
@@ -11997,6 +12016,21 @@ class LCMEngine(
             **({"stamps": stamps} if stamps is not None else {}),
         )
 
+    def _own_file_holds(self, stored: Dict[str, Any], words: Any) -> bool:
+        """This stored tool result is only the mark of its own file, and that file holds exactly these words. Background
+        preparation reads a preview of it, as a compaction does. Its call proves the file its own; the mark that is a
+        person's whole message can be a pasted one."""
+        mark, call = stored.get("content"), str(stored.get("tool_call_id") or "")
+        if not call or not isinstance(mark, str) or not _is_standalone_externalized_placeholder(mark):
+            return False
+        try:
+            payload = load_externalized_payload(
+                extract_externalized_ref(mark) or "", config=self._config, hermes_home=self._hermes_home) or {}
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError):  # a damaged file proves nothing
+            return False
+        return (payload.get("content") == words and payload.get("session_id") == self._session_id
+                and payload.get("kind") == "tool_result" and payload.get("tool_call_id") == call)
+
     def _text_prepared_from(self, stored: Dict[str, Any]) -> Optional[str]:
         """The text background preparation reads for this stored row; None when it can't read it."""
         try:
@@ -12615,6 +12649,8 @@ class LCMEngine(
             self._condensation_publication_rejections[exc.reason] += 1
             logger.info("LCM condensation publication rejected: reason=%s", exc.reason)
             raise
+        if (budget := self._foreground_budget) is not None:
+            work_of(budget)["merges_made" if prepared is None else "merges_ready"] += 1
         if date_audit is not None:
             record_summary_dates(
                 date_audit, depth=condensed_node.depth, time_zone=getattr(self._config, "summary_time_zone", "UTC"),
