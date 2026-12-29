@@ -38,6 +38,7 @@ from .compaction_policy import (
 from .config import (
     LCMConfig, _disabled_tool_names, _parse_float_env, containment_base_dir, hermes_auxiliary_compression_route,
     host_message_uid_mode, identity_anchor_enabled, ingest_ledger_mode, lcm_env_get, profile_bound, uid_recognition_enabled,
+    warn_removed_settings,
 )
 from .dag import CondensationPublicationRejected, SummaryDAG, SummaryNode
 from . import ingest_ledger, sender_capture, survival_codec
@@ -102,7 +103,6 @@ from .externalize import (
     read_externalized_payload_structured_owner,
 )
 from .extraction import (
-    extract_before_compaction,
     sanitize_pre_compaction_content,
     sanitize_pre_compaction_tool_arguments,
     strip_injected_context_blocks,
@@ -147,7 +147,6 @@ from .ingest_protection import (
     protect_messages_for_ingest,
     quarantine_suspicious_assistant_messages,
     recover_hermes_persisted_output_with_file_stat,
-    redact_sensitive_text,
     redact_sensitive_value,
     restore_ingest_payload_placeholders,
     sensitive_pattern_status,
@@ -169,9 +168,6 @@ from .rollup_builder import (
     run_rollup_maintenance,
 )
 from .rollup_periods import RollupCalendar, engine_calendar, unopened_calendar
-from .assertion_extraction import ModelAssertionExtractor
-from .assertion_store import AssertionStore, SourceSnapshot
-from .entity_store import EntityStore
 from .adaptive_retrieval import AdaptiveRetrievalRegistry
 from .query_view_store import QueryViewStore
 from .tool_registry import TOOL_REGISTRY
@@ -371,7 +367,6 @@ def _stamp_generated_model_only(messages, generated_rows, *, copy_rows: bool = F
                 row.pop("display_metadata", None)
         start = end
 
-_ASSERTION_EXTRACTION_PROCESS_SLOT = threading.BoundedSemaphore(1)
 _EMBEDDING_SCHEMA_READY: set[tuple[Path, bool]] = set()
 # Where sessions began, by store and metadata key, until it can be written: the next agent of this process does it.
 _UNWRITTEN_BEGINNINGS: dict[str, dict[str, Any]] = {}
@@ -401,16 +396,6 @@ _CONDENSATION_LIGHT_GROUP_TOKENS = 512
 # #1123: the smallest source the adaptive leaf rescue shrinks to (the pre-v0.27.0 default leaf chunk)
 _LEAF_RESCUE_FLOOR_TOKENS = 8_000
 _TOTAL_COMPACTIONS_SCOPE = "current_conversation"
-
-# Auto-focus topic derivation: infer a compact focus hint from the most recent
-# real user turns so that summarization can prioritise current user intent.
-# Mirrors Hermes upstream fix/compression-auto-focus-topic (#44687 branch).
-_AUTO_FOCUS_MAX_TURNS = 3
-_AUTO_FOCUS_TURN_MAX_CHARS = 260
-_AUTO_FOCUS_MAX_CHARS = 700
-# escalation._normalized_focus_topic keeps the first 160 chars (its max_chars
-# default); lay out auto-focus so the newest turn fits inside that window (#613).
-_AUTO_FOCUS_PROMPT_MAX_CHARS = 160
 
 _SUMMARY_NODE_NAME_RE = re.compile(r"\[(?:Recent|Session Arc|Durable|Depth-\d+) Summary \(d\d+, node (\d+)\)\]")
 _PRESERVED_TODO_CONTEXT_PREFIX = "[Your active task list was preserved across context compression]"
@@ -893,6 +878,7 @@ def summarize_leaf_chunk_with_rescue(
     deadline: Optional[float] = None,
     route_key_prefix: str = "",
     admit_rescue: Optional[Callable[[list], bool]] = None,
+    ordinary_budget: int | None = None,
     hidden_summary_budget: int | None = None,
     hidden_summary_route: str | None = None,
     prepared_fallback: int | None = None,
@@ -907,7 +893,7 @@ def summarize_leaf_chunk_with_rescue(
     attempt_chunk = list(initial_chunk)
     max_attempts = 3 if hidden_summary_budget is None else 4  # #3081: a refused larger try costs no rescue step
     attempt_number = 0
-    normal_budget = config.leaf_chunk_tokens
+    normal_budget = ordinary_budget or config.leaf_chunk_tokens
     clip_budget = hidden_summary_budget if hidden_summary_budget is not None else normal_budget
     floor = min(normal_budget, _LEAF_RESCUE_FLOOR_TOKENS)
     prompt_version = getattr(config, "summary_prompt_version", 1)
@@ -1207,6 +1193,7 @@ class LCMEngine(
                 "LCM_LARGE_OUTPUT_TRANSCRIPT_GC_ENABLED is no longer supported (removed in v0.30.0) and is ignored; "
                 "summarized tool rows are no longer rewritten"
             )
+        warn_removed_settings(self._config)
         self._hermes_home = hermes_home
         self._stable_use_lock = threading.Lock()
         self._compaction_gate = threading.Condition()
@@ -1223,20 +1210,6 @@ class LCMEngine(
         self._stable_use_closed = False
         self._pending_session_tails: list[dict] = []
         self._session_end_flush_active = False
-        self._assertion_extraction_metrics_lock = threading.RLock()
-        self._assertion_extraction_idle = threading.Event()
-        self._assertion_extraction_idle.set()
-        self._assertion_extraction_batches_scheduled = 0
-        self._assertion_extraction_batches_skipped_busy = 0
-        self._assertion_extraction_sources_scheduled = 0
-        self._assertion_extraction_sources_completed = 0
-        self._assertion_extraction_sources_failed = 0
-        self._assertion_extraction_provider_calls = 0
-        self._assertion_extraction_input_tokens = 0
-        self._assertion_extraction_output_tokens = 0
-        self._assertion_extraction_last_duration_ms = 0.0
-        self._assertion_extraction_last_error = ""
-        self._assertion_extraction_last_model = ""
 
         self._db_path = self._resolve_db_path(hermes_home)
         self._opened_db_paths: set[str] = set()
@@ -1763,14 +1736,11 @@ class LCMEngine(
     _store = _lazy_storage_property("_store")
     _dag = _lazy_storage_property("_dag")
     _lifecycle = _lazy_storage_property("_lifecycle")
-    _assertions = _lazy_storage_property("_assertions")
-    _entities = _lazy_storage_property("_entities")
     _query_views = _lazy_storage_property("_query_views")
     _adaptive_retrieval = _lazy_storage_property("_adaptive_retrieval")
-    _assertion_extractor = _lazy_storage_property("_assertion_extractor")
 
-    _SQLITE_OPEN_ORDER = ("_store", "_dag", "_lifecycle", "_assertions", "_entities", "_query_views")
-    _SQLITE_RELEASE_ORDER = ("_dag", "_lifecycle", "_assertions", "_entities", "_query_views", "_store")
+    _SQLITE_OPEN_ORDER = ("_store", "_dag", "_lifecycle", "_query_views")
+    _SQLITE_RELEASE_ORDER = ("_dag", "_lifecycle", "_query_views", "_store")
 
     def _has_open_physical_connections(self) -> bool:
         if str(self._db_path) != ":memory:":
@@ -2253,11 +2223,8 @@ class LCMEngine(
 
     def _bind_storage(self, db_path: str | Path, hermes_home: str = "") -> None:
         """Bind store/DAG/lifecycle helpers to one SQLite database."""
-        self._assertions = None
-        self._entities = None
         self._query_views = None
         self._adaptive_retrieval = None
-        self._assertion_extractor = None
         owner = StoreGuard(self._config.database_path, hermes_home, self._config.allow_shared_database)
         self._storage_owner = owner
         with close_opened_connections_on_error():
@@ -2288,13 +2255,6 @@ class LCMEngine(
                     # this engine can publish or delete a DAG node.
                     initialize_rollup_invalidation_outbox(self._dag, self._config)
                 self._lifecycle = LifecycleStateStore(bound_path, stuck_window_keys=self._store._stuck_window_keys)
-                self._assertions = (
-                    AssertionStore(bound_path)
-                    if bool(getattr(self._config, "assertions_enabled", False))
-                    else None
-                )
-                self._entities = (EntityStore(bound_path, profile_key=lambda: self._entity_profile_key(bound_path))
-                    if self._config.entities_enabled else None)
                 self._query_views = (
                     QueryViewStore(bound_path)
                     if bool(getattr(self._config, "query_views_enabled", False))
@@ -2308,15 +2268,6 @@ class LCMEngine(
                     )
                     else None
                 )
-                if (
-                    self._assertions is not None
-                    and bool(getattr(self._config, "assertion_extraction_enabled", False))
-                ):
-                    self._assertion_extractor = ModelAssertionExtractor(
-                        self._assertions,
-                        model=self._assertion_extraction_model(),
-                        timeout_seconds=self._assertion_extraction_timeout(),
-                    )
             except BaseException:
                 self._close_storage()
                 raise
@@ -2335,7 +2286,7 @@ class LCMEngine(
         return store.get_context_window_tokens(session_id)
 
     # The message store comes last: its locks cover the others (#3534).
-    _CLOSING_ORDER = ("_adaptive_retrieval", "_dag", "_lifecycle", "_assertions", "_entities", "_query_views", "_store")
+    _CLOSING_ORDER = ("_adaptive_retrieval", "_dag", "_lifecycle", "_query_views", "_store")
 
     def _close_storage(self) -> None:
         """Best-effort close of currently bound SQLite helpers."""
@@ -2355,7 +2306,7 @@ class LCMEngine(
 
     def _detach_storage(self) -> None:
         # A pending tail retains its own store, then closes it on drain.
-        for attr in (*self._CLOSING_ORDER, "_assertion_extractor"):
+        for attr in self._CLOSING_ORDER:
             self.__dict__[attr] = None
 
     def _warn_storage_refusal(self, owner: StoreGuard) -> None:
@@ -2383,20 +2334,6 @@ class LCMEngine(
             raise
         owner.finish(store)
         self._storage_owner = owner
-
-    def _assertion_extraction_model(self) -> str:
-        return str(
-            getattr(self._config, "assertion_extraction_model", "")
-            or getattr(self._config, "extraction_model", "")
-            or getattr(self._config, "summary_model", "")
-            or ""
-        )
-
-    def _assertion_extraction_timeout(self) -> float:
-        value = float(
-            getattr(self._config, "assertion_extraction_timeout_seconds", 30.0)
-        )
-        return min(120.0, max(0.1, value))
 
     def _reset_profile_runtime_state(self) -> None:
         """Clear process-local session state that cannot cross profile homes."""
@@ -4439,6 +4376,7 @@ class LCMEngine(
         focus_topic: Optional[str] = None,
         deadline: Optional[float] = None,
         *,
+        ordinary_budget: int | None = None,
         hidden_summary_budget: int | None = None,
         hidden_summary_route: str | None = None,
         stamps: dict[int, Stamp] | None = None,
@@ -4475,6 +4413,7 @@ class LCMEngine(
                 budget=self._foreground_call_budget(),
                 deadline=deadline,
                 admit_rescue=getattr(self, "_leaf_rescue_admit", None),
+                ordinary_budget=ordinary_budget,
                 hidden_summary_budget=hidden_summary_budget,
                 hidden_summary_route=hidden_summary_route,
                 **({"policy_context": attempt_policy} if attempt_policy else {}),
@@ -8168,9 +8107,6 @@ class LCMEngine(
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
         disabled = self._omitted_tool_names()
         schemas = [spec.schema for spec in TOOL_REGISTRY]
-        if getattr(getattr(self, "_config", None), "recall_delivery_unit", "hits") == "session":
-            from .recall_session import session_schema
-            schemas = [session_schema(s) for s in schemas]
         from .schemas import local_day_schemas, recall_guidance_schemas
         schemas = recall_guidance_schemas(schemas, getattr(getattr(self, "_config", None), "recall_guidance", "v1"))
         schemas = local_day_schemas(schemas, LCMEngine.tool_calendar(self))
@@ -8231,10 +8167,8 @@ class LCMEngine(
             if handler:
                 tool_args = canonical_value(args)
                 tool_kwargs = {k: v for k, v in kwargs.items() if k in {
-                    "delivery_unit", "delivery_order", "adjacent_reply", "summary_event_time",
-                    "snippet_window_hits", "extra_entries",
-                    "later_statements", "min_sessions", "session_hints", "recall_guidance", "recency_floor",
-                    "require_summary_leads", "exact_rerun",
+                    "summary_event_time", "min_sessions", "recall_guidance", "recency_floor",
+                    "require_summary_leads",
                 }}
                 if name in {"lcm_recall", "lcm_grep"} and (live_messages := native_compaction.behind_last_item(messages)):
                     tool_kwargs["live_messages"] = live_messages
@@ -8420,33 +8354,6 @@ class LCMEngine(
                 ) if self.context_length > 0 else None,
                 turn_start_deferred_checks=self._turn_start_deferred_checks,
             )
-        with self._assertion_extraction_metrics_lock:
-            status["assertion_extraction"] = {
-                "store_enabled": self._assertions is not None,
-                "enabled": bool(
-                    getattr(self._config, "assertion_extraction_enabled", False)
-                ),
-                "model": self._assertion_extraction_model(),
-                "extractor": (
-                    getattr(self._assertion_extractor, "kind", "")
-                    if self._assertion_extractor is not None
-                    else ""
-                ),
-                "busy": not self._assertion_extraction_idle.is_set(),
-                "batches_scheduled": self._assertion_extraction_batches_scheduled,
-                "batches_skipped_busy": self._assertion_extraction_batches_skipped_busy,
-                "sources_scheduled": self._assertion_extraction_sources_scheduled,
-                "sources_completed": self._assertion_extraction_sources_completed,
-                "sources_failed": self._assertion_extraction_sources_failed,
-                "provider_calls": self._assertion_extraction_provider_calls,
-                "input_tokens": self._assertion_extraction_input_tokens,
-                "output_tokens": self._assertion_extraction_output_tokens,
-                "last_duration_ms": round(
-                    self._assertion_extraction_last_duration_ms, 3
-                ),
-                "last_error": self._assertion_extraction_last_error,
-                "last_model": self._assertion_extraction_last_model,
-            }
         session_id = self.current_session_id
         conversation_id = self.current_conversation_id
         lifecycle_state = self._lifecycle.get_by_conversation(conversation_id) if conversation_id else None
@@ -12623,217 +12530,6 @@ class LCMEngine(
 
     # -- Internal: summarization -------------------------------------------
 
-    def _run_pre_compaction_extraction(
-        self,
-        messages: List[Dict[str, Any]],
-        *,
-        timeout_seconds: Optional[float] = None,
-        deadline: Optional[float] = None,
-    ) -> None:
-        """Best-effort extraction of decisions before compaction."""
-        try:
-            serialized = self._serialize_messages(messages)
-            output_path = self._config.extraction_output_path
-            if not output_path:
-                base = self._hermes_home or os.path.expanduser("~/.hermes")
-                output_path = os.path.join(base, "lcm-extractions")
-            extraction_model = self._config.extraction_model or self._config.summary_model
-            timeout = timeout_seconds if timeout_seconds is not None else self._config.summary_timeout_ms / 1000
-            if deadline is not None:
-                timeout = min(timeout_seconds or self._config.summary_timeout_ms / 1000, deadline - time.monotonic())
-                if timeout < 1.0:
-                    logger.debug(
-                        "Pre-compaction extraction skipped: less than 1s remains after reserving the next summary call"
-                    )
-                    return
-            extract_before_compaction(
-                serialized_messages=serialized,
-                output_path=output_path,
-                session_id=self._session_id or "",
-                model=extraction_model,
-                timeout=timeout,
-                deadline=deadline,
-            )
-        except Exception as e:
-            logger.warning("Pre-compaction extraction failed (non-blocking): %s", e)
-
-    def _run_assertion_extraction_batch(
-        self,
-        db_path: str,
-        snapshots: tuple[SourceSnapshot, ...],
-        model: str,
-        timeout_seconds: float,
-        *,
-        owner_group: Any = None,
-    ) -> None:
-        """Derive one bounded batch on a daemon worker outside raw writes."""
-        started = time.perf_counter()
-        completed = 0
-        failed = 0
-        last_error = ""
-        extractor = None
-        writer = None
-        try:
-            if db_path != ":memory:" and not Path(db_path).is_file():
-                return
-            writer = AssertionStore(db_path)
-            extractor = ModelAssertionExtractor(
-                writer,
-                model=model,
-                timeout_seconds=timeout_seconds,
-            )
-            for snapshot in snapshots:
-                try:
-                    if writer.has_current_receipt(snapshot):
-                        completed += 1
-                        continue
-                    extraction = extractor(snapshot)
-                    writer.publish_source(
-                        snapshot,
-                        extraction.assertions,
-                        relations=extraction.relations,
-                    )
-                    completed += 1
-                except Exception as exc:
-                    failed += 1
-                    last_error = f"{type(exc).__name__}: {exc}"[:300]
-                    logger.warning(
-                        "Structured assertion extraction failed for store_id %s: %s",
-                        snapshot.store_id,
-                        last_error,
-                    )
-        except Exception as exc:
-            failed += max(1, len(snapshots) - completed)
-            last_error = f"{type(exc).__name__}: {exc}"[:300]
-            logger.warning("Structured assertion batch failed: %s", last_error)
-        finally:
-            if writer is not None:
-                try:
-                    writer.close()
-                except Exception:
-                    logger.warning(
-                        "Structured assertion writer close failed",
-                        exc_info=True,
-                    )
-            duration_ms = (time.perf_counter() - started) * 1000
-            with self._assertion_extraction_metrics_lock:
-                self._assertion_extraction_sources_completed += completed
-                self._assertion_extraction_sources_failed += failed
-                self._assertion_extraction_last_duration_ms = duration_ms
-                self._assertion_extraction_last_error = last_error
-                self._assertion_extraction_last_model = model
-                if extractor is not None:
-                    self._assertion_extraction_provider_calls += extractor.call_count
-                    self._assertion_extraction_input_tokens += extractor.total_input_tokens
-                    self._assertion_extraction_output_tokens += extractor.total_output_tokens
-            self._assertion_extraction_idle.set()
-            _ASSERTION_EXTRACTION_PROCESS_SLOT.release()
-            if owner_group is not None:
-                owner_group.finish_worker(threading.current_thread())
-
-    def _schedule_pre_compaction_assertions(
-        self, messages: List[Dict[str, Any]]
-    ) -> bool:
-        """Queue exact persisted rows without blocking the compaction path."""
-        if (
-            not self._can_schedule_background_work()
-            or not bool(getattr(self._config, "assertion_extraction_enabled", False))
-            or self._assertions is None
-            or not messages
-        ):
-            return False
-        max_sources = min(
-            8,
-            max(
-                1,
-                int(
-                    getattr(
-                        self._config,
-                        "assertion_extraction_max_sources_per_pass",
-                        4,
-                    )
-                ),
-            ),
-        )
-        store_ids = sorted(dict.fromkeys(self._get_store_ids_for_messages(messages)))
-        snapshots: list[SourceSnapshot] = []
-        for store_id in store_ids:
-            try:
-                snapshot = self._assertions.snapshot_source(store_id)
-                if snapshot.role not in {"user", "assistant"}:
-                    continue
-                if not self._assertions.has_current_receipt(snapshot):
-                    snapshots.append(snapshot)
-            except (KeyError, sqlite3.Error):
-                continue
-            if len(snapshots) >= max_sources:
-                break
-        if not snapshots:
-            return False
-        if not _ASSERTION_EXTRACTION_PROCESS_SLOT.acquire(blocking=False):
-            with self._assertion_extraction_metrics_lock:
-                self._assertion_extraction_batches_skipped_busy += 1
-            return False
-
-        from .retrieval_core import _store_resolved_db_path
-
-        db_path_str = str(_store_resolved_db_path(self._store))
-        if db_path_str != ":memory:" and not Path(db_path_str).is_file():
-            _ASSERTION_EXTRACTION_PROCESS_SLOT.release()
-            return False
-        group = EngineUnloadGroup.for_engine(self)
-        model = self._assertion_extraction_model()
-        timeout_seconds = self._assertion_extraction_timeout()
-        with self._assertion_extraction_metrics_lock:
-            self._assertion_extraction_batches_scheduled += 1
-            self._assertion_extraction_sources_scheduled += len(snapshots)
-        self._assertion_extraction_idle.clear()
-        worker = threading.Thread(
-            target=profile_bound(self._run_assertion_extraction_batch),
-            args=(db_path_str, tuple(snapshots), model, timeout_seconds),
-            kwargs={"owner_group": group},
-            name="lcm-assertion-extraction",
-            daemon=True,
-        )
-        try:
-            if not self._can_schedule_background_work():
-                started = False
-            elif group is not None:
-                started = group.start_worker(
-                    worker,
-                    allow_after_unload=bool(
-                        getattr(self, "_built_during_unload", False) or group.unloaded.is_set()
-                    ),
-                )
-            else:
-                worker.start()
-                started = True
-        except Exception as exc:
-            last_error = f"{type(exc).__name__}: {exc}"[:300]
-            with self._assertion_extraction_metrics_lock:
-                self._assertion_extraction_sources_failed += len(snapshots)
-                self._assertion_extraction_last_error = last_error
-                self._assertion_extraction_last_model = model
-            self._assertion_extraction_idle.set()
-            _ASSERTION_EXTRACTION_PROCESS_SLOT.release()
-            logger.warning(
-                "Structured assertion worker could not start: %s",
-                last_error,
-            )
-            return False
-        if not started:
-            with self._assertion_extraction_metrics_lock:
-                self._assertion_extraction_batches_scheduled = max(
-                    0, self._assertion_extraction_batches_scheduled - 1
-                )
-                self._assertion_extraction_sources_scheduled = max(
-                    0, self._assertion_extraction_sources_scheduled - len(snapshots)
-                )
-            self._assertion_extraction_idle.set()
-            _ASSERTION_EXTRACTION_PROCESS_SLOT.release()
-            return False
-        return True
-
     def _serialize_messages(self, messages: List[Dict[str, Any]], session_id: Optional[str] = None) -> str:
         return self._serialize_messages_with_clip(messages, session_id)[0]
 
@@ -14105,10 +13801,7 @@ class LCMEngine(
                 # relevance floor below filters the 6 hits without refill, so an
                 # FTS-only anchor under the floor would displace an eligible hit.
                 fts_anchor=False,
-                exact_rerun=False,
-                delivery_unit="hits",
-                delivery_order="score", adjacent_reply=False, later_statements=0, min_sessions=0, session_hints=False, recall_guidance="v1", recency_floor=0.5,
-                snippet_window_hits=0, extra_entries=0,
+                recall_guidance="v1", recency_floor=0.5,
                 # The block has a fixed budget: a filled piece (#2224) would leave room for fewer memories.
                 fill_snippets=False,
                 summary_event_time=False,
@@ -15911,114 +15604,6 @@ class LCMEngine(
         pattern = rf"^{block}(?:\n\n---\n\n{block})*$"
         return re.fullmatch(pattern, content, flags=re.DOTALL) is not None
 
-    def _derive_auto_focus_topic(
-        self,
-        messages: List[Dict[str, Any]],
-    ) -> Optional[str]:
-        """Infer a compact focus hint from the most recent real user turns.
-
-        Walks the message list backwards, collecting up to
-        ``_AUTO_FOCUS_MAX_TURNS`` user messages (skipping context summaries
-        and empty turns).  Returns a brief text block suitable for injection
-        into the summarizer prompt as ``focus_topic``.
-        The block is emitted newest first, with its newest bullet sized to
-        survive the 160-char prompt window (#613).
-
-        IMPORTANT: The ``messages`` parameter must be ``working_messages``
-        (output of ``_ingest_messages``), not raw messages.  ``working_messages``
-        has already been redacted by ``_redact_active_replay_messages``.
-
-        As an additional safety layer, text extracted by
-        ``text_content_for_pattern_matching`` is run through
-        ``redact_sensitive_text`` with the active config.  This covers
-        sensitive values that ``_redact_active_replay_messages`` misses
-        (e.g., dict/JSON token content deserialized into text,
-        bearer-style auth text that survived structured-content flattening).
-
-        Mirrors Hermes upstream ``ContextCompressor._derive_auto_focus_topic``
-        from ``fix/compression-auto-focus-topic``, except that both truncation
-        passes here protect the newest turn (issue #90): upstream cuts from the
-        head, which drops the operative request out of a host-composed payload
-        and leaves the summarizer steering on stale intent.
-        """
-        candidates: list[str] = []
-        for idx in range(len(messages) - 1, -1, -1):
-            msg = messages[idx]
-            if msg.get("role") != "user":
-                continue
-            content = msg.get("content")
-            # Skip context compaction summaries — they are synthetic, not
-            # real user intent.
-            if self._is_context_summary_content(content):
-                continue
-            text = (text_content_for_pattern_matching(content) or "").strip()
-            if self._matches_ignore_message_patterns(msg) or self._is_volatile_ignored_quarantine_placeholder(
-                msg,
-                text,
-            ) or self._is_ignored_active_replay_placeholder(msg, text):
-                continue
-            # Additional redaction safety net: run extracted text through the
-            # configured redaction path.  _redact_active_replay_messages uses
-            # parse_json_strings=False for content, so structured content
-            # (dict/JSON tokens, bearer-style auth text) may not be fully
-            # covered.  This extra pass ensures the same redaction rules apply
-            # to whatever text is extracted for the focus topic.
-            text = redact_sensitive_text(text, self._config)
-            if not text:
-                continue
-            text = " ".join(text.split())
-            text = self._clamp_focus_turn_text(text, _AUTO_FOCUS_TURN_MAX_CHARS)
-            candidates.append(text)
-            if len(candidates) >= _AUTO_FOCUS_MAX_TURNS:
-                break
-
-        if not candidates:
-            return None
-
-        # ``candidates`` is newest-first here.  Spend the block budget from the
-        # newest turn backwards so a tight budget drops stale turns rather than
-        # the turn the host is about to answer.
-        header = "Recent user focus: newest first\n"
-        # The prompt normalizer keeps 159 chars plus "…" when longer. Size the
-        # newest bullet so the whitespace-joined header and bullet fit that head.
-        newest_limit = _AUTO_FOCUS_PROMPT_MAX_CHARS - 1 - len(header.strip()) - len(" - ")
-        budget = _AUTO_FOCUS_MAX_CHARS - len(header)
-        selected: list[str] = []
-        for position, item in enumerate(candidates):
-            if position == 0:
-                item = self._clamp_focus_turn_text(item, newest_limit)
-            line = f"- {item}"
-            cost = len(line) + (1 if selected else 0)
-            if cost > budget:
-                if position == 0:
-                    # The newest turn alone overruns the block. Clamp it rather
-                    # than emit a focus topic that states no current intent.
-                    selected.append(f"- {self._clamp_focus_turn_text(item, budget - 2)}")
-                break
-            budget -= cost
-            selected.append(line)
-
-        # Emit newest-first so the prompt's head window holds the current request (#613).
-        return header + "\n".join(selected)
-
-    @staticmethod
-    def _clamp_focus_turn_text(text: str, limit: int) -> str:
-        """Clamp one focus bullet to ``limit`` chars, keeping both ends.
-
-        Gateway hosts compose a user turn as auto-loaded preamble (skill text,
-        reminders) followed by the operative request, so a head-only cut drops
-        exactly the part that states current intent while shorter, older turns
-        survive intact.  Eliding the middle keeps both ends.
-        """
-        if len(text) <= limit:
-            return text
-        if limit <= 1:
-            return "…"
-        keep = limit - 1
-        head = keep // 2
-        tail = keep - head
-        return text[:head].rstrip() + "…" + text[len(text) - tail:].lstrip()
-
     @staticmethod
     def _is_context_summary_content(content: Any) -> bool:
         """Check whether message content is a synthetic context summary.
@@ -17010,28 +16595,3 @@ class LCMEngine(
     def _bound_store_unopened(self):
         """The bound store object, read without a lazy open (#2152): a failed rebind stays failed."""
         return self.__dict__.get("_store")
-
-    def _schedule_rollups_after_turn(self) -> None:
-        """Replace this session's build allowance and request a background pass."""
-        count = getattr(self._config, "rollup_builds_per_turn", 0)
-        if (
-            type(count) is not int or count <= 0
-            or not self._config.temporal_rollups_enabled
-            or not self._session_id
-            or self._bypasses_lcm_context_management()
-            or str(self._dag.db_path) == ":memory:"
-        ):
-            return
-
-        from .rollup_builder import _set_turn_allowance
-
-        scope = self._session_id
-        key = self._rollup_maintenance_key(scope)
-        threshold = int(self.threshold_tokens or 0)
-        prompt_tokens = int(self.last_prompt_tokens or 0)
-        # Zero is the fallback when the provider did not report a prompt size.
-        if threshold > 0 and prompt_tokens >= threshold:
-            _set_turn_allowance(key, 0)
-            return
-        _set_turn_allowance(key, count)
-        self._schedule_rollup_maintenance(scope)
