@@ -676,17 +676,14 @@ def test_fresh_import_reload_leaks_zero_threads_and_zero_clones(unload_lab, monk
     (unload_lab.home / "lcm.db").unlink()
 
 
-def test_optional_stores_public_methods_and_permanent_shutdown(unload_lab, monkeypatch):
-    """Council Neon #5/#12/#14: optional stores & public methods work after unload; shutdown stays closed."""
-    monkeypatch.setenv("LCM_QUERY_VIEWS_ENABLED", "1")
+def test_optional_stores_public_methods_and_permanent_shutdown(unload_lab):
+    """Council Neon #5/#12/#14: public methods work after unload; shutdown stays closed."""
     proto, ctx = unload_lab.register()
     clone = proto.clone_for_agent()
     clone.on_session_start("opt-s", platform="cli")
     clone.ingest([{"role": "user", "content": "optional store check"}])
-    assert clone._query_views is not None
 
     ctx.unload_callbacks[0]()
-    assert clone.__dict__["_query_views"]._conn is None
 
     status = clone.get_status()
     identity = clone.get_runtime_identity()
@@ -698,7 +695,6 @@ def test_optional_stores_public_methods_and_permanent_shutdown(unload_lab, monke
     assert isinstance(rotate_preview, dict)
     assert clone._session_id == "opt-s-2"
     assert clone.__dict__["_store"]._conn is None
-    assert clone.__dict__["_query_views"]._conn is None
 
     # Explicit shutdown is permanent and never resurrects.
     clone.shutdown()
@@ -921,7 +917,19 @@ def test_multiple_detached_pending_tails_sharing_store_flush_after_unload(unload
         except sqlite3.Error:
             pass
         blocker.close()
+    checked = []
+    if db_bootstrap.trigram_supported():
+        from tests.test_recall_trigram_index import assert_edits_reach_index
+        reopen = old_store._reopen_connection
+
+        def check_writer(**kwargs):
+            reopen(**kwargs)
+            assert_edits_reach_index(old_store)
+            checked.append(True)
+
+        monkeypatch.setattr(old_store, "_reopen_connection", check_writer)
     engine.shutdown()
+    assert checked or not db_bootstrap.trigram_supported()
     contents = {row[3] for row in _read_rows(db_a)}
     assert {"m1", "tail1", "tail2"}.issubset(contents)
     db_a.unlink()
@@ -1044,6 +1052,12 @@ def test_post_unload_recall_hybrid_grep_and_sender_provenance_across_reload(unlo
     )
     ctx1.unload_callbacks[0]()
     clone.ingest([msg1])
+
+    if db_bootstrap.trigram_supported():
+        from tests.test_recall_trigram_index import assert_edits_reach_index
+        with clone._storage_lease():
+            clone._ensure_storage()
+            assert_edits_reach_index(clone._store)
 
     recall = json.loads(clone.handle_tool_call("lcm_recall", {"query": "xylophone"}))
     assert recall["total_results"] >= 1

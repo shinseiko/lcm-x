@@ -670,6 +670,7 @@ def test_recall_or_cjk_keeps_existing_like_route(recall_engine, monkeypatch):
     from hermes_lcm.search_query import build_recall_or_query
 
     target = recall_engine._store.append("cjk", {"role": "user", "content": "launch 東京"})
+    recall_engine._store._trigram_usable = False  # an SQLite before 3.42, or an index not ready yet
     original = recall_engine._store._search_like
     like_queries = []
 
@@ -4996,13 +4997,7 @@ def test_summary_only_session_still_yields_citable_evidence_in_strict_mode(
 
 
 def test_summary_nodes_come_back_as_non_evidence_leads(recall_engine, monkeypatch):
-    """FINDING 1: adaptive retrieval's summary-lead path keeps working.
-
-    ``_extract_search_leads`` walks the whole tool payload for locator handles,
-    so surfacing the node ids in provenance restores the drill-down path that
-    dropping summary hits would otherwise have closed -- without putting
-    generated prose back into evidence.
-    """
+    """A summary locator lets a caller open the source without quoting generated prose as evidence."""
     node = _add_summary(
         recall_engine,
         "kanban dashboard sprint rollup",

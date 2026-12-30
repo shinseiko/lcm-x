@@ -46,7 +46,6 @@ BASE_GRID = {
     0: [(1, 1134), (1, 148), (1, 254)],
     -1: [(1, 1134), (1, 148), (1, 254)],
 }
-BASE_HER_ORDER = "PLLM"
 BASE_INTERRUPTED_SNAPSHOT = "05e2e45464634f633070c66f37a8f065a71d5b67b020add0588fe9a3ac02d340"
 
 
@@ -125,7 +124,7 @@ def scripted(tmp_path, monkeypatch, clock, caplog):
                 background_merge_prep_enabled=switches[1], condensation_fanin=2,
                 survival_fit=False, embeddings_enabled=False, summary_prefix_target_tokens=CAP,
                 foreground_soft_seconds=soft, foreground_hard_seconds=hard, leaf_chunk_tokens=1200,
-                depth_target_ratio=0.70 if her or depth_target else 0, proactive_recall_enabled=False,
+                depth_target_ratio=0.70 if her or depth_target else 0,
             )
             engines.append(engine)
             return engine
@@ -317,8 +316,10 @@ def test_her_under_cap_before_promotion(scripted, monkeypatch):
     monkeypatch.setattr(engine_module.LCMEngine, "_run_threshold_sweep_condensation", run)
     row, = scripted(turns=(4,), prep=1, her=True)
     assert row["depth_target"] and row["before"] < CAP < before_cached_merges[0]
-    assert row["order"] == BASE_HER_ORDER
-    assert row["order"].startswith("PL") and "M" in row["order"]
+    # The observed prompt is still above the trigger after one leaf. Finish the ordinary pass before merging.
+    assert row["order"] == "PLLM"
+    assert (row["leaves"], row["merges"], row["total"]) == (3, 1, 4)
+    assert row["output"][-2:] == _view(4)[-2:]
 
 
 @pytest.fixture

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from contextlib import nullcontext
+from contextlib import nullcontext, suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from enum import Enum
@@ -46,6 +46,7 @@ from .db_bootstrap import (
     join_background_integrity_scans,
     dispatch_background_stem_backfill,
     stem_index_status as stem_index_status,
+    trigram_supported, drop_trigrams, _failed_trigrams,
     load_integrity_failed as load_integrity_failed,
     remediate_interim_schema_stamp,
     repair_external_content_fts,
@@ -88,12 +89,12 @@ from .presets import (
 from .maintenance import backup_database, externalized_payload_inventory, rotate_backup_database
 from .level3_repair import repair_level3_fragments, scan_level3_fragments
 from . import rollup_builder
-from .rollup_periods import SET_ZONE_SOURCES, engine_calendar, host_zone, resolve_first_level, stored_rollup_zone
-from .rollup_store import RollupStore
+from .rollup_periods import SET_ZONE_SOURCES, engine_calendar, host_zone, resolve_first_level, stored_day_move, stored_rollup_zone, SET_MOVE
+from .rollup_store import DAY_MOVE_PAUSE, RollupStore
 from .sqlite_util import _sqlite_savepoint
 from .sidecar_ingest import SIDECAR_SESSION_PREFIX
 from .session_patterns import build_session_match_keys, matches_session_pattern
-from .store import build_message_fts_spec, build_message_stem_fts_spec, delete_chunk_inflight, delete_host_uid_bindings, delete_ingest_ledger_rows, delete_message_copy_marks, delete_message_relations, delete_session_lineage, \
+from .store import build_message_fts_spec, build_message_stem_fts_spec, build_message_trigram_fts_spec, delete_chunk_inflight, delete_host_uid_bindings, delete_ingest_ledger_rows, delete_message_copy_marks, delete_message_relations, delete_session_lineage, \
     run_session_purges, session_purges_committed, RecordsFormatError
 from .store import ensure_event_time_index
 from .survival_fit import SURVIVAL_FIT_COUNTER_KEY as SURVIVAL_FIT_COUNTER_KEY, survival_counter_store_key as survival_counter_store_key
@@ -993,10 +994,12 @@ def _doctor_repair_apply_text(engine) -> str:
     # mid-flight can error out (or re-check) after the repair commits and re-write
     # a fresh fts_integrity_failed marker, reproducing F1's stuck false-positive
     # via a race (F3).
+    # A running stem worker has already read its reset flag. Join before taking the lock its next job may need.
     join_background_integrity_scans()
 
     store = engine._store
     conn = store.connection
+    optional = [build_message_stem_fts_spec(), *([build_message_trigram_fts_spec()] if trigram_supported() else [])]
     try:
         # #2345: the store write lock keeps a concurrent foreground ingest on this
         # shared connection out of these transactions. The FTS helpers own their
@@ -1005,10 +1008,17 @@ def _doctor_repair_apply_text(engine) -> str:
             messages_result = repair_external_content_fts(conn, build_message_fts_spec())
             nodes_result = repair_external_content_fts(conn, build_nodes_fts_spec())
             with store.atomic(immediate=True):
-                _create_stem_fts(conn, build_message_stem_fts_spec())
-                conn.executemany("INSERT OR REPLACE INTO metadata(key, value) VALUES(?, ?)",
-                                 [("fts_stem_state", "backfilling"), ("fts_stem_reset", "1")])
-        dispatch_background_stem_backfill(conn, build_message_stem_fts_spec())
+                for spec in optional:
+                    if spec.partial:
+                        drop_trigrams(conn)
+                    _create_stem_fts(conn, spec)
+                    conn.execute("INSERT OR REPLACE INTO metadata VALUES(?, 'backfilling')", (spec.state_key + "_state",))
+                    if not spec.partial:
+                        conn.execute("INSERT OR REPLACE INTO metadata VALUES('fts_stem_reset','1')")
+            dispatch_background_stem_backfill(conn, optional[0])
+            if trigram_supported():
+                _failed_trigrams.discard(store.db_identity)
+                store._setup_trigrams()  # Restore this writer's TEMP triggers and queue the new index.
     except sqlite3.Error as exc:
         return "\n".join([
             "LCM doctor repair apply",
@@ -2075,13 +2085,35 @@ def _preset_text(tokens: list[str], engine) -> str:
     return _help_text("`/lcm preset` supports `show`, `suggest`, and `apply`.")
 
 
+def _day_move_text(engine, calendar) -> str:
+    """How far a store has come that moves to its own days by itself; empty for every other store."""
+    with suppress(Exception), engine._dag._db_lock:
+        conn = engine._dag.connection
+        moved = stored_day_move(conn)
+        if moved is None or not calendar.enabled:
+            return ""
+        if not (moved := moved.removesuffix(SET_MOVE)):
+            return "; moving there with the next background pass"
+        since = datetime.fromisoformat(moved)
+        if (stored_rollup_zone(conn) or "UTC") != calendar.name:
+            since = min(since, datetime.now(timezone.utc))
+            return ("; an older LCM-X or another setting beside this one moved the texts to other days, they come back "
+                    f"after {since + DAY_MOVE_PAUSE:%Y-%m-%d %H:%M} UTC. Restart every Hermes process of this profile")
+        ready, days = conn.execute(
+            "SELECT COUNT(CASE WHEN status='ready' THEN 1 END), COUNT(*) FROM lcm_rollups "
+            "WHERE period_kind='day' AND scope=? AND period_start<? AND COALESCE(source_fingerprint, '') NOT GLOB 'waits:*'",
+            (engine.current_session_id, calendar.day(since).isoformat())).fetchone()
+        return f"; moving there: {ready} of {days} days ready, older ones when you ask for them" if ready < days else ""
+    return ""
+
+
 def _own_days_line(engine) -> str:
     calendar, (zone, source) = engine_calendar(engine), host_zone(engine._config)
     noted = calendar.noted
     if calendar.unknown:
         return f"note: {calendar.unknown} No rollup is built here."
     if noted and (noted != "UTC" or source in SET_ZONE_SOURCES):
-        return f"days: {noted} (from {source if zone == noted else 'an earlier start of Hermes'})"
+        return f"days: {noted} (from {source if zone == noted else 'an earlier start of Hermes'})" + _day_move_text(engine, calendar)
     return "note: Days are UTC days. To use your own: set " + (
         "`timezone` in Hermes' config.yaml (for example Asia/Bangkok) and restart Hermes" if noted else
         "LCM_LOCAL_DAYS=true and LCM_SUMMARY_TIME_ZONE (for example Asia/Bangkok) in the profile's .env and restart Hermes")
@@ -2098,6 +2130,7 @@ def _rollups_status_text(engine) -> str:
         f"enabled: {_fmt_bool(status['enabled'])}",
         f"scope: {status['scope'] or '(unbound)'}",
     ]
+    own_days = _own_days_line(engine) if status["enabled"] and getattr(engine._config, "local_days", False) is None else ""
     if "days_built_from" in status:
         lines.append(f"days_built_from: {status['days_built_from']}")
     if "time_zone" in status:
@@ -2106,10 +2139,11 @@ def _rollups_status_text(engine) -> str:
         lines.append(
             f"note: these rollups are days of {status['time_zone']}; the configured zone is "
             f"{status['time_zone_configured']}"
-            + ("" if "automatic_builds" in status or engine_calendar(engine).unknown else "; the next maintenance pass rebuilds them")
+            + ("" if "automatic_builds" in status or engine_calendar(engine).unknown or "they come back after" in own_days
+               else "; the next maintenance pass rebuilds them")
         )
-    if status["enabled"] and getattr(engine._config, "local_days", False) is None:
-        lines.append(_own_days_line(engine))
+    if own_days:
+        lines.append(own_days)
     if "automatic_builds" in status:
         lines.append(f"automatic_builds: {status['automatic_builds']}")
     if "automatic_builds" in status and not engine_calendar(engine).unknown:  # There even a rebuild writes nothing.
