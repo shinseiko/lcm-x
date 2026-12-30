@@ -13,7 +13,7 @@ from types import SimpleNamespace
 from typing import Any
 
 from .db_bootstrap import SQLITE_WAL_RESET_ACTION, sqlite_wal_reset_affected, sqlite_wal_reset_warning
-from .diagnostics import compaction_progress_lines, cover_note_opportunity, hidden_rows_left_observation
+from .diagnostics import compaction_progress_lines, cover_note_opportunity, format_utc_iso_timestamp, hidden_rows_left_observation
 
 
 logger = logging.getLogger(__name__)
@@ -101,12 +101,12 @@ def render_status(facts: StatusFacts) -> str:
 
     status = facts.status
     hidden_streak = status.get("hidden_only_streak", 0)
-    defer_ceiling = status.get("turn_start_defer_ceiling")
     db_path = facts.db_path
     db_exists = facts.db_exists
     db_size = facts.db_size
     session_bound = bool(facts.session_id)
-    defer_ceiling_tokens = status.get("turn_start_defer_ceiling_tokens") if session_bound else None
+    overflow_failed = bool(status.get("overflow_recovery_failed"))
+    overflow_failed_at = format_utc_iso_timestamp(status.get("overflow_recovery_failed_at"))
     source_stats = status.get("source_lineage") or {}
     runtime_identity = status.get("runtime_identity") or {}
     source_stats = {
@@ -168,6 +168,10 @@ def render_status(facts: StatusFacts) -> str:
         ] if hidden_streak >= 1 else []),
         *([f"last_compression_failure_reason: {status['last_compression_failure_reason']}"]
           if status.get("last_compression_failure_reason") else []),
+        *([
+            f"overflow_recovery_failed: {_fmt_bool(overflow_failed)}",
+            f"overflow_recovery_failed_at: {overflow_failed_at or '(unknown)'}",
+        ] if overflow_failed or overflow_failed_at is not None else []),
         f"context_length: {facts.context_length if session_bound else '(uninitialized)'}",
         f"raw_context_length: {status.get('raw_context_length', 0) if session_bound else '(uninitialized)'}",
         f"context_length_source: {context_length_source}",
@@ -176,11 +180,6 @@ def render_status(facts: StatusFacts) -> str:
         f"context_threshold_source: {status.get('context_threshold_source', config_sources.get('context_threshold', 'manual_or_default'))}",
         f"context_threshold_autoraised: {status.get('context_threshold_autoraised') or '(none)'}",
         f"threshold_tokens: {facts.threshold_tokens if session_bound else '(uninitialized)'}",
-        *([
-            f"turn_start_defer_ceiling: {defer_ceiling}",
-            f"turn_start_defer_ceiling_tokens: {defer_ceiling_tokens or uninitialized}",
-            f"turn_start_deferred_checks: {status['turn_start_deferred_checks']}",
-        ] if defer_ceiling else []),
         f"cache_metrics_available: {_fmt_bool(status.get('cache_metrics_available'))}",
         f"last_input_tokens: {status.get('last_input_tokens', 0)}",
         f"last_output_tokens: {status.get('last_output_tokens', 0)}",

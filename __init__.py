@@ -8,13 +8,11 @@ Based on the LCM paper by Ehrlich & Blackman (Voltropy PBC, Feb 2026).
 
 from contextlib import nullcontext, suppress
 import importlib.util
-import json
 import logging
 import os
 import sqlite3
 import sys
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 logger = logging.getLogger(__name__)
@@ -47,33 +45,8 @@ def lcm_system_prompt_note(disabled: set[str]) -> str:
     return note.rstrip()
 
 
-# LCM_RECALL_GUIDANCE=look puts this paragraph behind the note. Its words are the ones that were measured, so a
-# change here is a change of what the agent does (tests/test_issue_900_note_prompt_section.py holds its digest).
-LCM_WHEN_TO_LOOK_NOTE = (
-    "When to look. "
-    "Only the latest part of what you know about this person stands here; the rest is stored and can be "
-    "searched. "
-    "Before you write something that somebody will act on (a message, booking, payment, instructions, a "
-    "plan), ask which facts it rests on: a name, address, time, price, code or setting, or what was "
-    "tried before. "
-    "If a recent message here (not only a summary) gives them, or if the text only passes on what the "
-    "person just said, write it without a search. "
-    "Otherwise search by name, even if nobody asks: a fact may have changed, somebody may still go by "
-    "the old one, or it failed before. "
-    'Search too when the person points to something that does not stand here ("as last time", "the '
-    'usual"), and when they plan the day or ask what they should know: look for what you promised and '
-    "what is due. "
-    "No search for small talk. "
-    "A \"don't look it up\" holds for the whole reply: write it without a search and leave open what is "
-    "missing. "
-    'One or two are enough: lcm_recall for what is known, lcm_grep with session_scope="all" for an exact '
-    "name. "
-    "If results differ, the newest counts; say so if somebody may go by the old one. "
-    "Leave out what is not needed. "
-    "If nothing is found, say so."
-)
-
-# Behind the note where the store counts in the person's own days, in the words that were measured (same test file).
+# Behind the note where the store counts in the person's own days, in the words that were measured
+# (tests/test_issue_900_note_prompt_section.py holds them).
 # In UTC days the sentence brought nothing: "yesterday" is then another day than the person's.
 LCM_ASK_THE_DAY_FIRST_NOTE = (
     "When the question is about a day or a stretch of time (today so far, yesterday, last week, since Monday), "
@@ -444,267 +417,6 @@ def _make_command_handler(
     return _handler
 
 
-def _hook_question_date(payload: dict) -> object:
-    """Return an explicit turn anchor without inventing event time."""
-    explicit = payload.get("question_date") or payload.get("question_as_of")
-    if explicit:
-        return explicit
-    history = payload.get("conversation_history")
-    if not isinstance(history, list):
-        return None
-    user_message = str(payload.get("user_message") or "")
-    for message in reversed(history):
-        if not isinstance(message, dict) or message.get("role") != "user":
-            continue
-        content = message.get("content")
-        if user_message and isinstance(content, str) and content != user_message:
-            continue
-        timestamp = message.get("timestamp")
-        if isinstance(timestamp, (int, float)) and not isinstance(timestamp, bool):
-            try:
-                return datetime.fromtimestamp(
-                    float(timestamp), tz=timezone.utc
-                ).date().isoformat()
-            except (OverflowError, OSError, ValueError):
-                return None
-        if isinstance(timestamp, str) and timestamp.strip():
-            return timestamp.strip()
-    return None
-
-
-_SIDECAR_SESSION_PREFIX = "lcm-sidecar:"  # sidecar_ingest.SIDECAR_SESSION_PREFIX, pinned by test_records_sidecar
-
-
-def _preanswer_recall(active_engine, recall_args):
-    if __package__ in sys.modules:
-        from .sidecar_ingest import SIDECAR_SESSION_PREFIX
-    else:  # Standalone plugin inspection has no package context.
-        SIDECAR_SESSION_PREFIX = _SIDECAR_SESSION_PREFIX
-
-    raw = active_engine.handle_tool_call(
-        "lcm_recall", recall_args, recall_guidance="v1", recency_floor=0.5, summary_event_time=False,
-    )
-    payload = json.loads(raw) if isinstance(raw, str) else raw
-    hits = payload.get("hits") if isinstance(payload, dict) else None
-    if isinstance(hits, list):
-        surviving = [hit for hit in hits if not (
-            isinstance(hit, dict) and str(hit.get("session_id") or "").startswith(SIDECAR_SESSION_PREFIX)
-        )]
-        if len(surviving) != len(hits):
-            return {**payload, "hits": surviving}
-    return raw
-
-
-def _answer_ready_baseline(active_engine, question: str, payload: dict):
-    """Return caller-supplied exact refs or create one bounded product baseline."""
-    baseline_refs = payload.get("baseline_refs")
-    if isinstance(baseline_refs, (list, tuple)):
-        return tuple(baseline_refs)
-    raw = _preanswer_recall(
-        active_engine,
-        {
-            "query": question,
-            "include": "verbatim",
-            "detail": "answer_ready",
-            "limit": 25,
-            "scope_bias": 0.0,
-            "include_occurrence_time": True,
-        },
-    )
-    recalled = json.loads(raw) if isinstance(raw, str) else raw
-    hits = recalled.get("hits") if isinstance(recalled, dict) else None
-    candidates = []
-    for hit in hits if isinstance(hits, list) else []:
-        if not isinstance(hit, dict):
-            continue
-        exact_ref = str(hit.get("exact_ref") or "").strip()
-        quote = str(hit.get("content") or hit.get("snippet") or "")
-        if exact_ref and quote:
-            candidates.append({"exact_ref": exact_ref, "quote": quote})
-        elif hit.get("store_id") is not None and quote:
-            candidates.append(
-                {
-                    "store_id": hit.get("store_id"),
-                    "content_offset": hit.get("content_offset", 0),
-                    "content": quote,
-                }
-            )
-        else:
-            continue
-        if hit.get("duplicate_store_ids"):
-            candidates[-1]["duplicate_store_ids"] = hit["duplicate_store_ids"]
-    return tuple(candidates)
-
-
-def _effective_preanswer_mode(config) -> str:
-    if __package__ in sys.modules:
-        from .config import PREANSWER_EVIDENCE_MODES
-    else:
-        PREANSWER_EVIDENCE_MODES = _load_standalone_config().PREANSWER_EVIDENCE_MODES
-
-    if not bool(getattr(config, "preanswer_evidence_enabled", False)):
-        return "off"
-    raw = str(getattr(config, "preanswer_evidence_mode", "") or "").strip().casefold()
-    if not raw:
-        return "legacy_selective"
-    return raw if raw in PREANSWER_EVIDENCE_MODES else "off"
-
-
-def _pre_llm_context(active_engine, payload: dict) -> dict | None:
-    """Return bounded evidence only when it is materially available.
-
-    Hermes persists ``pre_llm_call`` context in the current user's
-    ``api_content`` and replays that sidecar on later provider requests.
-    Product policy must therefore stay in the bundled skill instead of this
-    user-attributed hook seam.
-    """
-    enabled_toolsets = payload.get("enabled_toolsets")
-    context_engine_enabled = not (
-        isinstance(enabled_toolsets, (list, tuple, set, frozenset))
-        and "context_engine" not in enabled_toolsets
-    )
-    config = getattr(active_engine, "_config", None)
-    mode = _effective_preanswer_mode(config)
-    if mode == "off" or not context_engine_enabled:
-        return None
-    try:
-        from .message_content import canonical_value
-        payload = canonical_value(payload)
-        question = str(payload.get("user_message") or "").strip()
-        if not question:
-            return None
-        question_date = _hook_question_date(payload)
-
-        if mode == "requirements_v1":
-            from .answer_contract import compile_answer_contract
-            from .evidence_compiler import compile_preanswer_evidence
-
-            contract = compile_answer_contract(question, question_date)
-            if contract.status != "planned":
-                return None
-            baseline_was_internal = not isinstance(
-                payload.get("baseline_refs"), (list, tuple)
-            )
-            baseline_refs = _answer_ready_baseline(active_engine, question, payload)
-            result = compile_preanswer_evidence(
-                question,
-                engine=active_engine,
-                baseline_refs=baseline_refs,
-                question_as_of=question_date,
-                retrieve=lambda recall_args: _preanswer_recall(active_engine, recall_args),
-                enabled=True,
-                render_baseline_context=baseline_was_internal,
-            )
-            try:
-                active_engine._last_preanswer_evidence_trace = result
-            except Exception:
-                pass
-            context = result.get("context") if isinstance(result, dict) else None
-            if not isinstance(context, str) or not context:
-                return None
-            return {"context": context}
-
-        from .selective_recall import (
-            build_selective_session_bundle,
-            route_selective_recall,
-        )
-
-        route = route_selective_recall(question, question_date)
-        if route["route"] == "ordinary":
-            # This branch deliberately performs no recall, session load,
-            # auxiliary-model call, or user-attributed product-policy
-            # injection.
-            return None
-
-        # Official Hermes hook payloads do not currently include answer-ready
-        # refs.  Create that bounded baseline in product code when absent; the
-        # benchmark bridge supplies its frozen cached baseline and skips this
-        # retrieval, preserving those search bytes exactly.
-        baseline_refs = _answer_ready_baseline(active_engine, question, payload)
-
-        result = build_selective_session_bundle(
-            question,
-            engine=active_engine,
-            baseline_refs=baseline_refs,
-            question_date=question_date,
-            enabled=True,
-        )
-        compiler_result = None
-        selector_usage = None
-        if bool(getattr(config, "selective_compiler_enabled", False)):
-            try:
-                from .selective_compiler import (
-                    call_selective_auxiliary_selector,
-                    compile_selective_evidence,
-                    prepare_selective_compiler,
-                )
-
-                compiler_refs = []
-                for raw in [*baseline_refs, *(result.get("evidence") or [])]:
-                    if not isinstance(raw, dict):
-                        continue
-                    exact_ref = str(raw.get("exact_ref") or "").strip()
-                    quote = str(raw.get("quote") or raw.get("content") or "")
-                    if exact_ref and quote:
-                        compiler_refs.append(
-                            {
-                                "exact_ref": exact_ref,
-                                "quote": quote,
-                                "date": raw.get("date"),
-                            }
-                        )
-                prepared = prepare_selective_compiler(
-                    question,
-                    baseline_refs=compiler_refs,
-                    question_date=question_date,
-                    engine=active_engine,
-                )
-                if prepared["status"] == "selector_required":
-                    proposal, selector_usage = call_selective_auxiliary_selector(
-                        prepared,
-                        model=str(
-                            getattr(config, "selective_compiler_model", "") or ""
-                        ),
-                        timeout_seconds=8.0,
-                    )
-                    compiler_result = compile_selective_evidence(
-                        question,
-                        engine=active_engine,
-                        compiler_refs=prepared["compiler_refs"],
-                        selector_proposal=proposal,
-                        question_date=question_date,
-                        enabled=True,
-                    )
-            except Exception as exc:
-                logger.warning("LCM selective compiler failed open: %s", exc)
-    except Exception as exc:  # pragma: no cover - outer host safety net
-        logger.warning("LCM pre-answer evidence failed open: %s", exc)
-        return None
-    try:
-        active_engine._last_preanswer_evidence_trace = (
-            {
-                **compiler_result,
-                "session_bundle": result,
-                "selector_usage": selector_usage,
-            }
-            if isinstance(compiler_result, dict)
-            else result
-        )
-    except Exception:
-        pass
-    augmentations = []
-    session_context = result.get("context") if isinstance(result, dict) else None
-    compiler_context = (
-        compiler_result.get("context") if isinstance(compiler_result, dict) else None
-    )
-    for value in (session_context, compiler_context):
-        if isinstance(value, str) and value:
-            augmentations.append(value)
-    if not augmentations:
-        return None
-    return {"context": "\n\n".join(augmentations)}
-
-
 def _warn_if_embedding_provider_unavailable(config) -> None:
     """Say so at load when semantics is configured but cannot run (#674).
 
@@ -1019,9 +731,6 @@ def _finish_register_plugin(
                     return ""
                 disabled = _disabled_tool_names()
                 note = lcm_system_prompt_note(disabled)
-                if (getattr(resolved._config, "recall_guidance", "v1") == "look"
-                        and not disabled & {"lcm_recall", "lcm_grep"}):  # the paragraph names both
-                    note += "\n\n" + LCM_WHEN_TO_LOOK_NOTE
                 with suppress(Exception):  # then the note without the sentence
                     days = resolved.tool_calendar()  # the days the tool descriptions name
                     if days.enabled and days.name != "UTC" and "lcm_recent" not in disabled:
@@ -1122,12 +831,7 @@ def _finish_register_plugin(
                 logger.debug("LCM live delegated-child store error: %s", exc)
             return None
 
-        # Hermes invokes this hook after the context engine has received
-        # on_session_start(). Resolve through LCM's own registry so merely
-        # loading the plugin cannot inject guidance when another context
-        # engine is serving the turn. The hook may add bounded evidence, but
-        # product policy remains in the bundled skill because current Hermes
-        # persists hook context as user-attributed ``api_content``.
+        # Resolve the active engine to mark the turn and capture its sender.
         try:
             def _on_pre_llm_call(**payload):
                 from .sender_capture import create_pending
@@ -1149,13 +853,12 @@ def _finish_register_plugin(
                         capture_fn(payload)
                     else:
                         create_pending(active_engine, payload)
-                    return _pre_llm_context(active_engine, payload)
 
                 ok, scope_home = _hook_profile_scope()
                 if not ok:
                     return None
                 try:
-                    result = use_active_lcm_engine(
+                    use_active_lcm_engine(
                         prepare,
                         session_id=session_id,
                         conversation_id=conversation_id,
@@ -1168,9 +871,6 @@ def _finish_register_plugin(
                     if getattr(exc, "_lcm_unloaded_db_missing", False):
                         return None
                     raise
-                if not result.used:
-                    return None
-                return result.value
 
             register_hook("pre_llm_call", _on_pre_llm_call)
         except Exception as exc:
@@ -1188,9 +888,8 @@ def _finish_register_plugin(
     # shadow Path B and lose current-turn ingest, so the Path B fallback is the
     # expected healthy behavior there.
     _TOOLS = [(spec.name, spec.schema, spec.emoji) for spec in TOOL_REGISTRY]
-    from .schemas import local_day_schemas, recall_guidance_schemas
-    selected = recall_guidance_schemas([s for _, s, _ in _TOOLS], getattr(engine._config, "recall_guidance", "v1"))
-    selected = local_day_schemas(selected, engine.tool_calendar())
+    from .schemas import local_day_schemas
+    selected = local_day_schemas([s for _, s, _ in _TOOLS], engine.tool_calendar())
     _TOOLS = [(name, schema, emoji) for (name, _, emoji), schema in zip(_TOOLS, selected)]
     # Share the loaded-config filter with the native context-engine path:
     # explicitly disabled tools cost no schema tokens.
@@ -1434,29 +1133,6 @@ def _finish_register_plugin(
             ctx.register_hook("pre_api_request", _on_live_delegate_child_list)
         except Exception as exc:
             logger.debug("LCM could not register the pre_api_request live delegated-child hook: %s", exc)
-        if active and config.turn_start_defer_ceiling:
-            # Hermes reports the normalized finish reason only through this hook; its usage never carries one.
-            def _on_post_api_request(*, session_id="", turn_id="", finish_reason=None, **_kwargs):
-                if active and session_id and turn_id:
-                    ok, scope_home = _hook_profile_scope()
-                    if not ok:
-                        return
-                    use_active_lcm_engine(
-                        lambda active_engine: active_engine._note_turn_start_defer_response(
-                            finish_reason, turn_id=turn_id,
-                        ),
-                        session_id=session_id,
-                        timeout=0,
-                        registry=manager_registry,
-                        hermes_home=scope_home,
-                        unloaded_hermes_home=_unloaded_hook_home(),
-                        scope_fn=_hook_profile_scope,
-                    )
-
-            try:
-                ctx.register_hook("post_api_request", _on_post_api_request)
-            except Exception as exc:
-                logger.debug("LCM could not register the post_api_request turn-phase hook: %s", exc)
     except Exception as exc:
         logger.debug("LCM could not register post_llm_call hook: %s", exc)
 

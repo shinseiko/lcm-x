@@ -21,7 +21,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict, deque
 from contextlib import closing, contextmanager
 from contextvars import ContextVar
-from functools import cached_property, lru_cache, wraps
+from functools import lru_cache, wraps
 from pathlib import Path
 from time import perf_counter as _perf_counter
 from types import SimpleNamespace
@@ -262,9 +262,6 @@ from . import tools as lcm_tools
 
 logger = logging.getLogger(__name__)
 _DIAGNOSTIC_ENGINE_TOKENS = itertools.count(1)
-_NATIVE_RECOVERY_WARNING_LOGGED = False
-_CACHE_FRIENDLY_CONDENSATION_WARNING_LOGGED = False
-_LARGE_OUTPUT_TRANSCRIPT_GC_WARNING_LOGGED = False
 
 
 # Hermes' MODEL_ONLY_DISPLAY_METADATA_KEY (agent/context_compressor.py), the same on every supported host (>=1.0.3).
@@ -1168,35 +1165,9 @@ class LCMEngine(
         self._ingest_lock_records = deque(maxlen=512)
         self._ingest_lock_totals = Counter()
         self._config = config or LCMConfig.from_env()
-        # None is turn start. An empty ID denotes a direct response from a host without turn IDs.
-        self._turn_start_defer_mid_turn_id: str | None = None
-        self._turn_start_defer_logged = False
-        self._turn_start_defer_logged_turn_id: str | None = None  # The turn whose deferral set the logged flag.
-        self._turn_start_deferred_checks = 0
-        self._turn_start_defer_seen: set[tuple[int, int, float, bool]] = set()
-        self._window_anchored_trigger: tuple[int, int] | None = None
         self._absolute_threshold_tokens = getattr(
             self._config, "_absolute_threshold_tokens", None
         )
-        global _NATIVE_RECOVERY_WARNING_LOGGED
-        if self._config.native_recovery and not _NATIVE_RECOVERY_WARNING_LOGGED:
-            _NATIVE_RECOVERY_WARNING_LOGGED = True
-            logger.warning(
-                "LCM_NATIVE_RECOVERY is no longer supported (removed in v0.25.0) and is ignored; "
-                "compaction uses the LCM path"
-            )
-        global _CACHE_FRIENDLY_CONDENSATION_WARNING_LOGGED, _LARGE_OUTPUT_TRANSCRIPT_GC_WARNING_LOGGED
-        if self._config.cache_friendly_condensation_enabled and not _CACHE_FRIENDLY_CONDENSATION_WARNING_LOGGED:
-            _CACHE_FRIENDLY_CONDENSATION_WARNING_LOGGED = True
-            logger.warning(
-                "LCM_CACHE_FRIENDLY_CONDENSATION_ENABLED is no longer supported (removed in v0.30.0) and is ignored"
-            )
-        if self._config.large_output_transcript_gc_enabled and not _LARGE_OUTPUT_TRANSCRIPT_GC_WARNING_LOGGED:
-            _LARGE_OUTPUT_TRANSCRIPT_GC_WARNING_LOGGED = True
-            logger.warning(
-                "LCM_LARGE_OUTPUT_TRANSCRIPT_GC_ENABLED is no longer supported (removed in v0.30.0) and is ignored; "
-                "summarized tool rows are no longer rewritten"
-            )
         warn_removed_settings(self._config)
         self._hermes_home = hermes_home
         self._stable_use_lock = threading.Lock()
@@ -1432,6 +1403,7 @@ class LCMEngine(
         self._foreground_budget: Optional[ForegroundBudget] = None
         self._last_overflow_recovery_failed = False
         self._recovery_floor_shortfall = False
+        self._last_overflow_recovery_failed_at: Optional[float] = None
         self._last_condensation_suppressed_reason = ""
         self._last_threshold_full_sweep: dict[str, Any] = {
             "status": "never_run",
@@ -2509,7 +2481,6 @@ class LCMEngine(
             self.context_length = 0
             self._context_length_source = source
             self.threshold_tokens = 0
-            self._window_anchored_trigger = None
             self.context_threshold, self._context_threshold_source, self._context_threshold_autoraised = (
                 self._runtime_context_threshold(model=model, provider=provider)
             )
@@ -2525,7 +2496,6 @@ class LCMEngine(
         context_threshold_tokens = int(
             parsed_context_length * self.context_threshold
         )
-        self._window_anchored_trigger = (parsed_context_length, context_threshold_tokens)
         self.threshold_tokens = self._effective_threshold_tokens(
             context_threshold_tokens
         )
@@ -2544,52 +2514,12 @@ class LCMEngine(
             # with LCM_ABSOLUTE_THRESHOLD_TOKENS taking precedence (#48).
             absolute_threshold_tokens = int(getattr(self._config, "absolute_threshold_tokens", 0) or 0)
         if absolute_threshold_tokens > 0:
-            self._window_anchored_trigger = None
             self.threshold_tokens = absolute_threshold_tokens
             # Keep route-specific ratio auto-raise from re-climbing the
             # intermediate ratio on later recomputes; absolute still wins
             # above, but disabling auto-raise keeps status/percent honest.
             self._config.codex_gpt55_autoraise_enabled = False
         return True
-
-    def _warn_turn_start_defer_ceiling(self) -> None:
-        ceiling = self._config.turn_start_defer_ceiling
-        context_length, trigger = self.context_length, self.threshold_tokens
-        if not ceiling or context_length <= 0 or trigger <= 0:
-            return
-        # A host clamp can land on the same numbers as a different model's quiet ratio.
-        anchored = self._window_anchored_trigger == (context_length, trigger)
-        key = (context_length, trigger, ceiling, anchored)
-        if key in self._turn_start_defer_seen:
-            return
-        with self._compaction_gate:
-            if key in self._turn_start_defer_seen:
-                return
-            ceiling_tokens = self._turn_start_defer_ceiling_tokens(ceiling, context_length)
-            # Use the same cap calculation as forced overflow recovery.
-            assembly_cap, _ = assembly_token_cap(
-                context_length, self._config.max_assembly_tokens, self._config.reserve_tokens_floor,
-            )
-            bound = ""
-            if assembly_cap is not None and assembly_cap < ceiling_tokens:
-                bound = f"; assembly_cap={assembly_cap} limits deferral (configured_ceiling_tokens={ceiling_tokens})"
-                ceiling_tokens = assembly_cap
-            self._turn_start_defer_seen.add(key)
-            if ceiling_tokens <= trigger:
-                # An inert ceiling stays inert for these numbers regardless of the anchor.
-                self._turn_start_defer_seen.add((context_length, trigger, ceiling, not anchored))
-                reason = "inert: the defer ceiling is at or below the compaction trigger; the gate never defers"
-            elif anchored:
-                return
-            else:
-                reason = "unanchored: the defer ceiling follows the model window with an absolute or adjusted compaction trigger"
-        try:
-            logger.warning(
-                "LCM defer ceiling is %s (ceiling_tokens=%s threshold_tokens=%d context_length=%d)%s",
-                reason, ceiling_tokens, trigger, context_length, bound,
-            )
-        except Exception:
-            pass  # A diagnostic handler cannot interrupt binding or the gate decision.
 
     def _session_metadata_matches_active_runtime(
         self,
@@ -2782,43 +2712,6 @@ class LCMEngine(
 
     # -- ContextEngine required methods ------------------------------------
 
-    @cached_property
-    def _relay_current_turn(self):
-        try:
-            from agent.relay_runtime import current_turn
-        except ImportError:
-            return None
-        return current_turn
-
-    def _host_turn_id_for_deferral(self) -> str:
-        try:
-            current_turn = self._relay_current_turn
-            turn = current_turn() if current_turn is not None else None
-            return str(turn.turn_id or "") if turn is not None and not turn.closed else ""
-        except Exception:
-            return ""
-
-    def _note_turn_start_defer_response(self, reason: str | None, *, turn_id: str | None = None) -> None:
-        if not self._config.turn_start_defer_ceiling or self._bypasses_lcm_context_management():
-            return
-        active_turn_id = self._host_turn_id_for_deferral()
-        if turn_id is not None and (not turn_id or turn_id != active_turn_id):
-            return
-        # A direct ContextEngine response is already scoped to this engine. A hook
-        # observation must match the active host turn so an early exit fails open.
-        self._turn_start_defer_mid_turn_id = active_turn_id if reason in ("tool_use", "tool_calls") else None
-        if self._turn_start_defer_mid_turn_id is None:
-            self._end_turn_start_defer_episode()
-
-    def _clear_turn_start_defer_phase(self) -> None:
-        if not self._config.turn_start_defer_ceiling or self._bypasses_lcm_context_management():
-            return
-        self._turn_start_defer_mid_turn_id = None  # The episode, and its logged flag, outlive one response.
-
-    def _turn_start_defer_is_mid_turn(self) -> bool:
-        turn_id = self._turn_start_defer_mid_turn_id
-        return turn_id is not None and (not turn_id or turn_id == self._host_turn_id_for_deferral())
-
     def update_from_response(self, usage: Dict[str, Any]) -> None:
         with _engine_storage_lease(self):
             self._update_from_response_impl(usage)
@@ -2887,6 +2780,7 @@ class LCMEngine(
         self.last_prompt_tokens = prompt_tokens
         if 0 < prompt_tokens < (self.threshold_tokens or 0):
             self._passes_over_threshold = 0  # #3448: below it no pass is needed
+            self._set_overflow_recovery_failed(False)
         # With a shared engine, a side channel's main-path response can fill this, as with the flags below.
         pending = self._pending_after_pass_prompt
         if pending is not None and prompt_tokens > 0:
@@ -2900,9 +2794,6 @@ class LCMEngine(
             self._pending_after_pass_prompt = None
         self.last_completion_tokens = int(usage.get("completion_tokens", 0) or 0)
         self.last_total_tokens = int(usage.get("total_tokens", 0) or 0)
-        # The host's usage carries no response reason; its post_api_request hook re-arms the phase after this clear.
-        # The clear lets a dropped hook fail open; the episode ends at a gate miss, the final response or turn end.
-        self._clear_turn_start_defer_phase()
 
         cache_keys = {"cache_read_tokens", "cache_write_tokens"}
         self.cache_metrics_available = any(key in usage for key in cache_keys)
@@ -3329,12 +3220,11 @@ class LCMEngine(
             "fresh_tail_pressure_yield_min_observations", "leaf_chunk_tokens",
             "leaf_target_ratio", "leaf_target_min_tokens", "leaf_target_max_tokens",
             "l2_budget_ratio", "summary_prompt_version",
-            "stub_first_exit_target_ratio", "embeddings_enabled",
-            "dynamic_leaf_chunk_enabled", "dynamic_leaf_chunk_max", "incremental_max_depth",
-            "condensation_fanin", "cache_friendly_condensation_enabled", "cache_friendly_min_debt_groups",
+            "embeddings_enabled",
+            "dynamic_leaf_chunk_max", "incremental_max_depth",
+            "condensation_fanin",
             "threshold_full_sweep_enabled", "summary_prefix_target_tokens", "l3_truncate_tokens",
             "survival_fit", "survival_reserve", "max_assembly_tokens", "reserve_tokens_floor",
-            "deferred_maintenance_enabled", "deferred_maintenance_max_passes", "critical_budget_pressure_ratio",
             "foreground_soft_seconds", "foreground_hard_seconds", "summary_model", "summary_fallback_models",
             "summary_reasoning_effort", "summary_timeout_ms", "ignore_message_patterns",
             "sensitive_patterns_enabled", "sensitive_patterns", "large_output_externalization_enabled",
@@ -3373,9 +3263,15 @@ class LCMEngine(
                 "SELECT COALESCE(MAX(node_id), 0) FROM summary_nodes WHERE session_id = ?",
                 (self._session_id,)).fetchone()[0]
             config_values = [getattr(self._config, name) for name in names]
-            # Preserve the v1 fingerprint for holds recorded with memory injection off.
-            legacy_slots = names.index("embeddings_enabled")
-            config_values[legacy_slots:legacy_slots] = [False, 500]
+            # Preserve v1 holds recorded with the shipped defaults of removed settings.
+            for name, defaults in reversed((
+                ("embeddings_enabled", [0.0, False, 500]),
+                ("dynamic_leaf_chunk_max", [False]),
+                ("threshold_full_sweep_enabled", [False, 2]),
+                ("foreground_soft_seconds", [False, 4, 0.0]),
+            )):
+                slot = names.index(name)
+                config_values[slot:slot] = defaults
             for name in ("depth_target_ratio", "summary_prefix_target_ratio"):
                 value = getattr(self._config, name)
                 if value != 0:
@@ -3500,6 +3396,7 @@ class LCMEngine(
         return {"hidden_only_streak": detail.pop("passes"), "hidden_only_last_pass": detail}
 
     def _clear_compaction_streaks_below_threshold(self) -> None:
+        self._set_overflow_recovery_failed(False)
         key = self._hold_conversation_key()
         self.__dict__.get("_zero_leaf_streaks", {}).pop(key, None)  # #1162
         try:
@@ -3682,7 +3579,9 @@ class LCMEngine(
         if not self._bypasses_lcm_context_management():
             self._passes_over_threshold = 0
             if self._config.background_leaf_prep_enabled and self._conversation_id:
-                leaf_prep._LEAF_PREP.turn_started((str(self._store.db_path), self._conversation_id))
+                leaf_prep._LEAF_PREP.turn_started(
+                    (str(self._store.db_path), self._conversation_id),
+                    hosted=getattr(self._config, "_preparation_hosted", False))
 
     def note_turn_complete(self) -> None:
         """#597/#922/#904: end turn-paced holds at the end of a foreground turn of this engine (never a
@@ -3690,8 +3589,6 @@ class LCMEngine(
         try:
             if not self._bypasses_lcm_context_management():
                 self._passes_over_threshold = 0
-                self._turn_start_defer_mid_turn_id = None
-                self._end_turn_start_defer_episode()
             if (self._sweep_budget_hold_turn_paced and (strike := self._hung_summary_strike) is not None
                     and strike[0] == self._hold_conversation_key()
                     and self._sweep_budget_hold_conversation == self._hold_conversation_key()
@@ -3782,8 +3679,7 @@ class LCMEngine(
             and self._sweep_budget_hold_active())
 
     def _sweep_budget_hold_applies(self, tokens: Optional[int], *, managed_scope: bool = False) -> bool:
-        """#608: the hold never applies at or over the survival ceiling, whose fit only compress() runs.
-        #651: the no-progress hold applies the same way."""
+        """#608/#651: allow a fit at the ceiling unless this sweep hold already tried it unchanged."""
         # A true flag belongs only to this synchronous invocation's completed bypass check.
         if not managed_scope and self._bypasses_lcm_context_management():
             return False
@@ -3795,6 +3691,9 @@ class LCMEngine(
         if ceiling is None or tokens is None:
             return True
         if tokens >= ceiling:
+            if (tokens < self.context_length and self._sweep_budget_hold_active() and
+                    self.__dict__.get("_held_noop") == (self._sweep_budget_hold_until, self.context_length, tokens)):
+                return True
             logger.debug("LCM sweep budget hold not applied: %d tokens >= survival ceiling %d", tokens, ceiling)
             return False
         return True
@@ -4049,8 +3948,6 @@ class LCMEngine(
             # Stopped turns can skip post_llm_call and stopped-tail ingest.
             if not self._bypasses_lcm_context_management():
                 self._passes_over_threshold = 0
-                self._turn_start_defer_mid_turn_id = None
-                self._end_turn_start_defer_episode()
             super().on_turn_complete(messages, usage=usage, **meta)
             # The pinned hosts skip post_llm_call when interrupted. Failed-only
             # turns may still fire it; meta has no final-response/hook-fired bit.
@@ -4765,7 +4662,6 @@ class LCMEngine(
     ) -> None:
         state = self._lifecycle.bind_session(session_id, conversation_id=conversation_id)
         self._session_owner_backoff = None
-        self._warn_turn_start_defer_ceiling()
         self._rearm_embedding_maintenance()
         if getattr(self, "_survival_overhead_observation", None) is not None and \
                 self._survival_overhead_observation[0] != state.conversation_id:
@@ -5173,7 +5069,7 @@ class LCMEngine(
         raw_tokens = count_messages_tokens(raw_messages)
         if eligible_tokens is None:
             eligible_tokens = max(0, raw_tokens - boundary.tokens)
-        working_leaf_chunk_tokens = self._working_leaf_chunk_tokens(eligible_tokens)
+        working_leaf_chunk_tokens = self._working_leaf_chunk_tokens()
         if eligible_tokens >= working_leaf_chunk_tokens:
             return False
         needed = (observed - self.threshold_tokens) + working_leaf_chunk_tokens
@@ -5538,97 +5434,6 @@ class LCMEngine(
             return 0
         return count_messages_tokens(backlog)
 
-    def _raw_backlog_threshold(self, raw_tokens: int) -> int:
-        if self._config.dynamic_leaf_chunk_enabled:
-            return self._working_leaf_chunk_tokens(raw_tokens)
-        return max(1, self._config.leaf_chunk_tokens)
-
-    def _has_raw_backlog_debt(self) -> bool:
-        if not self._config.deferred_maintenance_enabled or not self._conversation_id:
-            return False
-        state = self._lifecycle.get_by_conversation(self._conversation_id)
-        return bool(state and state.debt_kind == "raw_backlog" and state.debt_size_estimate > 0)
-
-    def _budget_pressure_ratio(
-        self,
-        *,
-        observed_tokens: int | None = None,
-        messages: List[Dict[str, Any]] | None = None,
-    ) -> float | None:
-        if self.context_length <= 0:
-            return None
-        token_count: int | None = None
-        if observed_tokens is not None and observed_tokens > 0:
-            token_count = observed_tokens
-        elif messages is not None:
-            token_count = count_messages_tokens(messages)
-        elif self.last_prompt_tokens > 0:
-            token_count = self.last_prompt_tokens
-        if token_count is None or token_count <= 0:
-            return None
-        return token_count / self.context_length
-
-    def _critical_budget_pressure_reached(
-        self,
-        *,
-        observed_tokens: int | None = None,
-        messages: List[Dict[str, Any]] | None = None,
-    ) -> bool:
-        threshold = self._config.critical_budget_pressure_ratio
-        if threshold <= 0:
-            return False
-        pressure = self._budget_pressure_ratio(
-            observed_tokens=observed_tokens,
-            messages=messages,
-        )
-        return pressure is not None and pressure >= threshold
-
-    def _should_run_deferred_maintenance(
-        self,
-        messages: List[Dict[str, Any]],
-        *,
-        observed_tokens: int | None = None,
-    ) -> bool:
-        if not self._has_raw_backlog_debt():
-            return False
-        raw_tokens = self._raw_backlog_tokens(messages)
-        if raw_tokens <= 0:
-            return False
-        if raw_tokens >= self._raw_backlog_threshold(raw_tokens):
-            return True
-        return self._critical_budget_pressure_reached(
-            observed_tokens=observed_tokens,
-            messages=messages,
-        )
-
-    def _refresh_raw_backlog_debt(
-        self,
-        messages: List[Dict[str, Any]],
-        *,
-        observed_tokens: int | None = None,
-    ) -> None:
-        if not self._config.deferred_maintenance_enabled or not self._conversation_id:
-            return
-        raw_tokens = self._raw_backlog_tokens(messages)
-        threshold = self._raw_backlog_threshold(raw_tokens) if raw_tokens > 0 else 0
-        keep_under_critical_pressure = (
-            raw_tokens > 0
-            and self._has_raw_backlog_debt()
-            and self._critical_budget_pressure_reached(
-                observed_tokens=observed_tokens,
-                messages=messages,
-            )
-        )
-        if raw_tokens > 0 and (raw_tokens >= threshold or keep_under_critical_pressure):
-            self._lifecycle.record_debt(
-                self._conversation_id,
-                kind="raw_backlog",
-                size_estimate=raw_tokens,
-            )
-            return
-        if self._has_raw_backlog_debt():
-            self._lifecycle.clear_debt(self._conversation_id)
-
     def _apply_session_start_metadata(self, session_id: str, kwargs: Dict[str, Any]) -> None:
         try:
             self._apply_session_start_runtime_metadata(session_id, kwargs)
@@ -5847,7 +5652,6 @@ class LCMEngine(
         if frontier > int(state.current_frontier_store_id or 0):
             state = self._lifecycle.advance_frontier(self._conversation_id, session_id, frontier) or state
         self._apply_session_start_metadata(session_id, kwargs)
-        self._warn_turn_start_defer_ceiling()
         self._frontier_holder().publish_frontier(int(state.current_frontier_store_id or 0))
         proof = self._compress_commit_proof
         if (
@@ -6180,9 +5984,6 @@ class LCMEngine(
             )
         self._apply_session_start_metadata(session_id, kwargs)
         self._bind_lifecycle_state(session_id, conversation_id=conversation_id)
-        if session_id != previous_session_id:
-            # A compression continuation can retain the tool-turn phase across session IDs.
-            self._reset_turn_start_deferred_checks()
         for digest in boundary_native_recovery_snapshot_digests:
             self._remember_native_recovery_replay_snapshot_digest(digest)
         commit_proof = getattr(self, "_compress_commit_proof", None)
@@ -6681,7 +6482,7 @@ class LCMEngine(
                 else:
                     self._clear_pending_reset_boundary()
                     self._frontier_holder().restart_cursor()
-                    self._last_overflow_recovery_failed = False
+                    self._set_overflow_recovery_failed(False)
                     self._last_condensation_suppressed_reason = ""
                 self._lcm_current_start_allows_bypass_lineage = True
                 self._apply_session_start_metadata(session_id, kwargs)
@@ -6752,9 +6553,6 @@ class LCMEngine(
             suppress_as_foreground_reuse=not side_channel_rebind,
         )
         self._clear_thread_context_stateless()
-        if not (boundary_reason == "compression" and old_session_id == session_id == previous_session_id):
-            self._turn_start_defer_mid_turn_id = None
-            self._end_turn_start_defer_episode()
         if previous_session_id and previous_session_id != session_id:
             self._finalize_pending_reset_boundary(previous_session_id)
             self._reset_session_scoped_runtime_state()
@@ -6766,9 +6564,11 @@ class LCMEngine(
                 self._reset_session_counters()
             self._clear_pending_reset_boundary()
             self._frontier_holder().restart_cursor()
-            self._last_overflow_recovery_failed = False
+            self._set_overflow_recovery_failed(False)
             self._last_condensation_suppressed_reason = ""
         self._apply_session_start_metadata(session_id, kwargs)
+        if not boundary_reason and not self._cold_compress_binding:
+            self._recover_cut_turn(kwargs.get("conversation_id"))
         self._bind_lifecycle_state(
             session_id,
             conversation_id=kwargs.get("conversation_id"),
@@ -8109,8 +7909,7 @@ class LCMEngine(
     def get_tool_schemas(self) -> List[Dict[str, Any]]:
         disabled = self._omitted_tool_names()
         schemas = [spec.schema for spec in TOOL_REGISTRY]
-        from .schemas import local_day_schemas, recall_guidance_schemas
-        schemas = recall_guidance_schemas(schemas, getattr(getattr(self, "_config", None), "recall_guidance", "v1"))
+        from .schemas import local_day_schemas
         schemas = local_day_schemas(schemas, LCMEngine.tool_calendar(self))
         if disabled:
             return [s for s in schemas if s.get("name") not in disabled]
@@ -8164,7 +7963,7 @@ class LCMEngine(
             if handler:
                 tool_args = canonical_value(args)
                 tool_kwargs = {k: v for k, v in kwargs.items() if k in {
-                    "summary_event_time", "min_sessions", "recall_guidance", "recency_floor",
+                    "summary_event_time", "recency_floor",
                 }}
                 if name in {"lcm_recall", "lcm_grep"} and (live_messages := native_compaction.behind_last_item(messages)):
                     tool_kwargs["live_messages"] = live_messages
@@ -8342,14 +8141,6 @@ class LCMEngine(
             "config_source_warnings": list(getattr(self._config, "config_source_warnings", []) or []),
             "ignored_config_yaml_lcm_keys": list(getattr(self._config, "ignored_config_yaml_lcm_keys", []) or []),
         })
-        if ceiling := self._config.turn_start_defer_ceiling:
-            status.update(
-                turn_start_defer_ceiling=ceiling,
-                turn_start_defer_ceiling_tokens=format(
-                    self._turn_start_defer_ceiling_tokens(ceiling, self.context_length).normalize(), "f",
-                ) if self.context_length > 0 else None,
-                turn_start_deferred_checks=self._turn_start_deferred_checks,
-            )
         session_id = self.current_session_id
         conversation_id = self.current_conversation_id
         lifecycle_state = self._lifecycle.get_by_conversation(conversation_id) if conversation_id else None
@@ -8420,6 +8211,7 @@ class LCMEngine(
             status["ignore_pattern_dropped_count"] = self._ignore_pattern_dropped_count
             status["ingest_reconciliation"] = dict(self._last_ingest_reconciliation)
             status["overflow_recovery_failed"] = self._last_overflow_recovery_failed
+            status["overflow_recovery_failed_at"] = self._last_overflow_recovery_failed_at
             status["condensation_suppressed_reason"] = self._last_condensation_suppressed_reason
             status["conversation_id"] = conversation_id
             if lifecycle_state is not None:
@@ -8482,12 +8274,13 @@ class LCMEngine(
         self.api_key = str(api_key or "")
         self.provider = str(provider or "")
         self.api_mode = str(api_mode or "")
+        was_hosted = getattr(self._config, "_preparation_hosted", False)
         self._config.update_preparation_route(self.provider, self.base_url)
         store = self.__dict__.get("_store")  # reading self._store would open the database here
-        if store is not None and not self._config.background_leaf_prep_enabled:
+        if store is not None and (not self._config.background_leaf_prep_enabled
+                                  or was_hosted and not self._config._preparation_hosted):
             leaf_prep._LEAF_PREP.drop_job((str(store.db_path), self._conversation_id))
         self._set_context_length(context_length, source="update_model")
-        self._warn_turn_start_defer_ceiling()
         self._update_model_pending_session_start = True
 
     def _refresh_session_filters(self) -> None:
@@ -11272,7 +11065,9 @@ class LCMEngine(
                         if idx < accepted_compaction_prefix and digest == _emitted_user_replay_digest(messages[idx])
                     }
                 self._compress_commit_proof = None
-            elif (proof.get("end_consumed") or proof.get("native")) and host_input is not None and n >= len(host_input) and [
+            elif (proof.get("end_consumed") or proof.get("native") or (
+                    proof.get("held_input") == self._last_active_replay_source_identities and host_input
+            )) and host_input is not None and n >= len(host_input) and [
                 self._proof_replay_identity(m, strip_carrier=False, allow_pruned_tool_alias=idx not in recent_tools)
                 for idx, m in enumerate(messages[: len(host_input)])
             ] == host_input:
@@ -15032,6 +14827,11 @@ class LCMEngine(
             return False
         return True
 
+    def _set_overflow_recovery_failed(self, failed: bool) -> None:
+        self._last_overflow_recovery_failed = bool(failed)
+        if failed:
+            self._last_overflow_recovery_failed_at = time.time()
+
     def _finalize_forced_overflow_result(
         self,
         original_messages: List[Dict[str, Any]],
@@ -15060,9 +14860,9 @@ class LCMEngine(
             else self._effective_assembly_token_cap()
         )
         if effective_cap is None:
-            self._last_overflow_recovery_failed = False
+            self._set_overflow_recovery_failed(False)
         else:
-            self._last_overflow_recovery_failed = (
+            self._set_overflow_recovery_failed(
                 getattr(self, "_recovery_floor_shortfall", False)
                 or count_messages_tokens(compressed) > effective_cap + self._kept_reply_tokens(compressed)
             )

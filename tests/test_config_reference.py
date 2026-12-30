@@ -45,25 +45,9 @@ def test_reference_diagnostic_choices():
             "voyage", "voyageai", "ollama", "fastembed", "fast-embed",
             "openai-compatible", "openai", "siliconflow",
         ),
-        "preanswer_evidence_mode": ("off", "legacy_selective", "requirements_v1"),
         "embedding_storage_dtype": ("float32", "int8"),
         "survival_fit_notice": ("chat", "log"),
     }
-
-
-@pytest.mark.parametrize("key,removal", (
-    ("LCM_DEFERRED_MAINTENANCE_ENABLED", "v0.36.0"),
-))
-def test_reference_deprecation_warning_bytes(monkeypatch, key, removal):
-    for name in tuple(config.os.environ):
-        if name.startswith("LCM_"):
-            monkeypatch.delenv(name)
-    monkeypatch.setattr(config, "_load_hermes_config_yaml", lambda: {})
-    monkeypatch.setenv(key, "true")
-    assert config.LCMConfig.from_env().config_source_warnings == [
-        f"deprecated: {key} is set; this experiment is removed in {removal} (#1246). "
-        "Until then it behaves as before."
-    ]
 
 
 @pytest.fixture
@@ -145,20 +129,6 @@ def test_generator_replaces_only_marked_bytes_and_is_idempotent(reference, monke
 def test_generator_refuses_missing_duplicate_or_reversed_markers(reference, document):
     with pytest.raises(ValueError):
         reference.update_reference(document.format(start=reference.START, end=reference.END))
-
-
-@pytest.fixture
-def choice_plugin():
-    import importlib.util
-    from pathlib import Path
-
-    spec = importlib.util.spec_from_file_location(
-        "hermes_lcm", Path(__file__).resolve().parents[1] / "__init__.py",
-    )
-    module = importlib.util.module_from_spec(spec)
-    module.__package__ = "hermes_lcm"
-    spec.loader.exec_module(module)
-    return module
 
 
 def _provider_choice_row(monkeypatch, spelling):
@@ -247,7 +217,6 @@ def test_choice_constants_feed_reference():
     assert config._ENV_CHOICES["embedding_provider"][0] == tuple(
         spelling for spellings in config.EMBEDDING_PROVIDER_SPELLINGS.values() for spelling in spellings
     )
-    assert config._ENV_CHOICES["preanswer_evidence_mode"][0] == config.PREANSWER_EVIDENCE_MODES
     assert config._ENV_CHOICES["embedding_storage_dtype"][0] == config.EMBEDDING_STORAGE_DTYPES
 
 
@@ -263,18 +232,6 @@ def test_provider_consumers_follow_choice_constant(monkeypatch, provider):
     expected["offline"]["provider"] = spelling
     expected["health_check"]["detail"]["provider"] = spelling
     assert actual == expected
-
-
-def test_preanswer_consumer_follows_choice_constant(monkeypatch, choice_plugin):
-    from types import SimpleNamespace
-
-    monkeypatch.setattr(config, "PREANSWER_EVIDENCE_MODES", config.PREANSWER_EVIDENCE_MODES + ("new-mode",))
-    assert choice_plugin._effective_preanswer_mode(SimpleNamespace(
-        preanswer_evidence_enabled=True, preanswer_evidence_mode=" NEW-MODE ",
-    )) == "new-mode"
-    assert choice_plugin._effective_preanswer_mode(SimpleNamespace(
-        preanswer_evidence_enabled=True, preanswer_evidence_mode="requirements_v1",
-    )) == "requirements_v1"
 
 
 def test_dtype_consumers_follow_choice_constant(monkeypatch):
