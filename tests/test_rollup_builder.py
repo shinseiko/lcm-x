@@ -153,6 +153,18 @@ def test_build_day_uses_newest_source_day_and_mocked_summarizer(rollup_parts):
     assert calls[0][1]["l3_truncate_tokens"] == config.rollup_daily_max_tokens
 
 
+@pytest.mark.parametrize("build", [build_day, build_week, build_month])
+def test_rollup_copy_omits_source_numbers(rollup_parts, build):
+    store, dag, config = rollup_parts
+    config.rollup_daily_max_tokens = config.rollup_aggregate_max_tokens = 500
+    day = date(2026, 6, 1)  # Monday
+    node = _add_node(dag, "paint", day, "Green.\n#12-15, 2026-06-01\nExpand for details about: paint")
+    if build != build_day:
+        _ready(store, "day", day.isoformat(), "paint", summary="Green.", source_ids=[node], fingerprint="green")
+    row = build(store, dag, config, "paint", day, summarizer=lambda text, **kw: (text, 1))
+    assert row["summary"] == f"[Summary node {node}]\nGreen.\nExpand for details about: paint"
+
+
 def test_build_day_routes_configured_summary_reasoning_effort(rollup_parts):
     store, dag, config = rollup_parts
     scope = "session-reasoning"
@@ -322,7 +334,7 @@ def test_builder_failure_is_marked_failed_and_does_not_raise(rollup_parts):
 
 @pytest.mark.parametrize("coverage_on", [False, True])
 @pytest.mark.parametrize("remainder", ["", "\n \t\n", "\nRollup text."])
-def test_rollup_requires_text_after_stripping_coverage(rollup_parts, coverage_on, remainder):
+def test_rollup_keeps_the_returned_text(rollup_parts, coverage_on, remainder):
     store, dag, config = rollup_parts
     config.summary_coverage_line = coverage_on
     scope = "coverage-rollup"
@@ -330,12 +342,8 @@ def test_rollup_requires_text_after_stripping_coverage(rollup_parts, coverage_on
     _add_node(dag, scope, day, "source summary")
     output = "Covers: time unknown (#12 to #15)." + remainder
     result = build_day(store, dag, config, scope, day, summarizer=lambda _text, **_kwargs: (output, 1))
-    if coverage_on and not remainder.strip():
-        assert result is None
-        assert store.get_rollup("day", day.isoformat(), scope)["status"] == "failed"
-    else:
-        assert result["status"] == "ready"
-        assert result["summary"] == (remainder[1:] if coverage_on else output)
+    assert result["status"] == "ready"
+    assert result["summary"] == output
 
 
 def test_empty_builds_have_zero_store_side_effects(rollup_parts):

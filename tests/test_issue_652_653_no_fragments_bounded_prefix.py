@@ -51,7 +51,9 @@ class _Summaries:
         depth = int(kwargs.get("depth", 0))
         self.calls.append((depth, int(kwargs["source_tokens"])))
         if self.level == 3:
-            return (kwargs["text"] if self.verbatim else LEVEL_3), 3  # verbatim: the source fits the l3 budget
+            # Verbatim: the source fits the l3 budget. A copy never carries the date labels of the model's input.
+            text = kwargs["text"]
+            return (getattr(text, "plain", text) if self.verbatim else LEVEL_3), 3
         return (self.leaf if depth == 0 else self.merged), self.level
 
 
@@ -266,7 +268,10 @@ T5_EXPECTED = {
 
 
 def _digest(result) -> str:
-    return hashlib.sha256(json.dumps([[m.get("role"), str(m.get("content"))] for m in result]).encode()).hexdigest()
+    # Each summary's line of message numbers and day (#3663) is the only addition since these were recorded.
+    def text(message):
+        return re.sub(r"\n#\d+-\d+(?:, ~?\d{4}-\d\d-\d\d(?:/~?[\d-]+)?)?(?=\n|\Z)", "", str(message.get("content")))
+    return hashlib.sha256(json.dumps([[m.get("role"), text(m)] for m in result]).encode()).hexdigest()
 
 
 @pytest.mark.parametrize("shape", ["partial", "drained"])

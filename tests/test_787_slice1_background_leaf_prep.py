@@ -7,6 +7,7 @@ spend guards run on both the worker and the turn thread. Every test uses its own
 from __future__ import annotations
 
 import contextvars
+from datetime import datetime, timezone
 import importlib
 import os
 import sys
@@ -19,6 +20,7 @@ import pytest
 
 import hermes_lcm.escalation as escalation
 import hermes_lcm.leaf_prep as leaf_prep
+import hermes_lcm.summary_stamps as summary_stamps
 import hermes_lcm.survival_fit as survival_fit
 import hermes_lcm.tokens as tokens
 from hermes_lcm.compaction import select_oldest_leaf_chunk
@@ -26,6 +28,7 @@ from hermes_lcm.config import LCMConfig
 from hermes_lcm.dag import SummaryNode
 from hermes_lcm.engine import LCMEngine
 from hermes_lcm.escalation import SummarySpendGuard
+from hermes_lcm.summary_stamps import without_span
 from tests.test_issue_622_slow_load import _Ctx, _Manager, _install_host, _load_plugin
 from tests.test_prepared_merges_pass_side import _seed
 from tests.old_joined_row import old_joined_rows  # noqa: F401  (a fixture, asked for by name)
@@ -618,6 +621,7 @@ def test_a_chain_whose_first_row_is_glued_into_the_summary_carrier_is_promoted(
 
 
 def test_prepared_chain_cannot_use_an_accounted_lookalike_for_a_glued_row(engine, provider, _isolated):
+    engine._config.summary_coverage_line = False
     view = _crossing_view(engine)
     engine._config.background_leaf_prep_enabled = False
     result = engine.compress(view, current_tokens=tokens.count_messages_tokens(view))
@@ -640,7 +644,7 @@ def test_prepared_chain_cannot_use_an_accounted_lookalike_for_a_glued_row(engine
     engine.compress(host, current_tokens=engine.threshold_tokens + 1)
 
     assert _isolated.counters["rejected_host_unit_split"] > 0
-    assert any(node.summary == foreground for node in engine._dag.get_session_nodes("S"))
+    assert any(without_span(node.summary) == foreground for node in engine._dag.get_session_nodes("S"))
 
 
 def test_cache_bound_evicts_the_least_recently_used_conversation(
@@ -1482,20 +1486,21 @@ def test_r5_changed_focus_would_require_a_new_foreground_summary(
     provider.result = lambda prompt: (
         new_summary if f"Primary focus: {new_focus}" in prompt else old_summary
     )
+    engine._config.summary_coverage_line = False
     view = _crossing_view(engine)
     view[-2]["content"] = old_focus + PAD
     _turn_end(engine, view, tokens_now=engine.threshold_tokens + CHUNK)
     chain = leaf_prep.ready_chain(engine._store.db_path, "conv", 0)
-    assert chain and chain[0].summary == old_summary
+    assert chain and without_span(chain[0].summary) == old_summary
 
-    foreground = _engine(tmp_path / "foreground", background_leaf_prep_enabled=False)
+    foreground = _engine(tmp_path / "foreground", background_leaf_prep_enabled=False, summary_coverage_line=False)
     try:
         foreground.compress(
             view, current_tokens=foreground.threshold_tokens + CHUNK,
             focus_topic=new_focus,
         )
         assert any(
-            node.summary == new_summary
+            without_span(node.summary) == new_summary
             for node in foreground._dag.get_session_nodes("S", limit=100_000)
         )
     finally:
@@ -1505,8 +1510,8 @@ def test_r5_changed_focus_would_require_a_new_foreground_summary(
         view, current_tokens=engine.threshold_tokens + CHUNK, focus_topic=new_focus
     )
     published = engine._dag.get_session_nodes("S", limit=100_000)
-    assert any(node.summary == new_summary for node in published)
-    assert all(node.summary != old_summary for node in published)
+    assert any(without_span(node.summary) == new_summary for node in published)
+    assert all(without_span(node.summary) != old_summary for node in published)
     assert _isolated.counters["promoted"] == 0
 
 
@@ -1517,6 +1522,8 @@ def test_explicit_topic_matches_both_preparation_switches_off(
     tmp_path, provider, _isolated, monkeypatch, sweep, target, turns, topic,
 ):
     monkeypatch.setattr(time, "time", lambda: 1_800_000_000.0)
+    # Leaf prompts read datetime.now independently of the store clock.
+    monkeypatch.setattr(summary_stamps, "_summary_now", lambda: datetime.fromtimestamp(time.time(), timezone.utc))
     calls = []
 
     def summarize(prompt):
@@ -1567,7 +1574,7 @@ def test_typed_topic_bypasses_the_prepared_leaf(engine, provider, _isolated):
     provider.result = lambda prompt: prompts.append(prompt) or SUMMARY
     view = _crossing_view(engine)
     chain = _prepared(engine, _isolated, view)
-    assert chain[0].summary == SUMMARY
+    assert without_span(chain[0].summary) == SUMMARY
     assert "Primary focus:" not in prompts[0]
 
     engine.compress(view, current_tokens=engine.threshold_tokens + CHUNK, focus_topic=topic)
@@ -1677,7 +1684,8 @@ def test_worker_rescues_merge_append_as_one_unit(tmp_path, monkeypatch, capsys):
         request_rows = [text.count(" · USER]: ") for text in requests]
         with capsys.disabled():
             print(f"worker refusal: request rows={request_rows}, prepared={covered}")
-        assert request_rows[:2] == [2, 2]
+        assert request_rows[:2] == [2, 0]
+        assert requests[1] == f"[USER]: {original}\n\n[USER]: {original}\n\nAdded detail."
         assert tokens.count_tokens(requests[1]) < tokens.count_tokens(requests[0])
         assert covered[0] == (1, 2)
     finally:

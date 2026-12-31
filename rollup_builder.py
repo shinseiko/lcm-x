@@ -29,7 +29,7 @@ from .rollup_store import (
 )
 from .sqlite_util import _sqlite_savepoint
 from .summary_prefix import is_cover_note, load_legacy_coverage_line, verify_summary_prefix
-from .summary_stamps import strip_leading_coverage_lines
+from .summary_stamps import without_span
 from .tokens import count_tokens
 
 logger = logging.getLogger(__name__)
@@ -568,10 +568,6 @@ def _summarize_capped(
                     raise RollupContextLengthRefused(max(1, previous_tokens))
             reason = "copied rollup input" if summary == text else "summary at level 3"
             raise RollupLevel3NotStored(max(1, previous_tokens), reason=reason)
-        if getattr(config, "summary_coverage_line", False):
-            summary = strip_leading_coverage_lines(summary)
-            if not summary.strip():
-                raise (escalation.LargeSummaryInputRejected if one_try else ValueError)("empty rollup summary")
         summary_tokens = count_tokens(summary)
         if summary_tokens <= hard_max:
             break
@@ -684,7 +680,6 @@ def _first_day_input(connection, config, scope, day, cap, calendar):
         return None
     if not sources:
         return [], "", "", []
-    text = "\n\n".join(f"[Summary node {node}]\n{header}\n{body}" for node, header, body, _ in sources)
     # The key of a summary that crosses midnight holds the size of the day's own messages: reading and
     # preparing their text is left to the build.
     fingerprint = "first:" + _stable_hash([
@@ -694,6 +689,8 @@ def _first_day_input(connection, config, scope, day, cap, calendar):
         )]] if own else [])]
         for node, header, body, own in sources
     ])
+    sources = [(node, header, without_span(body), own) for node, header, body, own in sources]
+    text = "\n\n".join(f"[Summary node {node}]\n{header}\n{body}" for node, header, body, _ in sources)
     return sorted(source[0] for source in sources), fingerprint, text, sources
 
 
@@ -916,7 +913,7 @@ def build_day(
                 ]
             )
             text = "\n\n".join(
-                f"[Summary node {source['node_id']}]\n{source['summary']}"
+                f"[Summary node {source['node_id']}]\n{without_span(source['summary'])}"
                 for source in sources
             )
         if not source_ids:
@@ -1328,7 +1325,7 @@ def _first_aggregate_input(connection, config, kind, start, end, scope, cap, cal
     )]
     if len(source_ids) > cap:
         raise RollupWorkLimitExceeded(f"aggregate source union exceeds bounded work limit ({cap})")
-    text = "\n\n".join(f"[{kind.title()} {key} ({calendar.name})]\n{body}" for kind, key, body in children)
+    text = "\n\n".join(f"[{kind.title()} {at} ({calendar.name})]\n{without_span(body)}" for kind, at, body in children)
     return (source_ids, "first:" + _stable_hash(children), text), blocked, missing, building
 
 
@@ -1476,7 +1473,7 @@ def _build_aggregate(
         ):
             return store.get_rollup(period_kind, start.isoformat(), scope, **page)
         text = "\n\n".join(
-            f"[Summary node {source['node_id']}]\n{source['summary']}"
+            f"[Summary node {source['node_id']}]\n{without_span(source['summary'])}"
             for source in frontier_sources
         )
         if store.calendar.enabled:
